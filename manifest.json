@@ -1,0 +1,10 @@
+{
+  "name": "山海诡线 · SHAN HAI FRONTLINE",
+  "short_name": "山海诡线",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07090e",
+  "theme_color": "#07090e",
+  "description": "山海经 × 克苏鲁神话 战线卡牌构筑肉鸽"
+}
