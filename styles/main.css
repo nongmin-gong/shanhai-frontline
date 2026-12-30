@@ -6655,8 +6655,8 @@ html, body {
 
 /* Base Desktop (>= 901px & landscape tablets): Left Altar Column | Center 3-Lane Board + Hand | Right Tactical Rail */
 .battle-screen {
-  grid-template-columns: 184px 1fr 236px;
-  grid-template-rows: 1fr 184px;
+  grid-template-columns: 184px minmax(0, 1fr) 236px;
+  grid-template-rows: minmax(0, 1fr) 184px;
   gap: 8px;
 }
 
@@ -6672,7 +6672,7 @@ html, body {
 
 .altar-column .hq-card {
   width: 100%;
-  flex: 1;
+  flex: 1 1 0%;
   min-height: 0;
   padding: 9px 10px;
   border-radius: 10px;
@@ -6733,16 +6733,49 @@ html, body {
 .board-area {
   grid-column: 2;
   grid-row: 1;
+  min-width: 0;
 }
 
 .hand-tray {
   grid-column: 2;
   grid-row: 2;
+  min-width: 0;
+}
+
+.hand-cards {
+  min-width: 0;
+}
+
+@media (min-width: 901px) {
+  .hand-cards .full-card {
+    width: 124px;
+  }
+  .hand-cards.snug {
+    gap: 0;
+  }
+  .hand-cards.snug .full-card {
+    width: 118px;
+    margin-left: -10px;
+  }
+  .hand-cards.snug .full-card:first-child {
+    margin-left: 0;
+  }
+  .hand-cards.crowded {
+    gap: 0;
+  }
+  .hand-cards.crowded .full-card {
+    width: 114px;
+    margin-left: -34px;
+  }
+  .hand-cards.crowded .full-card:first-child {
+    margin-left: 0;
+  }
 }
 
 .tactical-sidebar {
   grid-column: 3;
   grid-row: 1 / span 2;
+  min-width: 0;
 }
 
 /* Pure Center Lanes: Subtle corner lane label + centered symmetric unit formation! */
@@ -6868,8 +6901,8 @@ html, body {
 @media (max-height: 540px) and (orientation: landscape) {
   .battle-screen {
     display: grid !important;
-    grid-template-columns: 124px 1fr 104px !important;
-    grid-template-rows: 1fr 96px !important;
+    grid-template-columns: 124px minmax(0, 1fr) 104px !important;
+    grid-template-rows: minmax(0, 1fr) 96px !important;
     gap: 4px !important;
     padding: 3px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) !important;
   }
@@ -7053,4 +7086,430 @@ html, body {
   .milestone-bar { padding: 6px 10px !important; gap: 4px !important; }
   .vault-loadout-bar { padding: 6px 10px !important; gap: 6px !important; }
   .filter-bar { gap: 4px !important; }
+}
+
+/* ==================== 9. VISUAL CRAFT POLISH: ALTAR HP BARS, MAP CARTOGRAPHY, VAULT/TALENTS UX & REWARD DRAFT ==================== */
+
+/* 1. Faction Accent Selection Glow on Title Hub */
+.faction-card.selected {
+  border-color: var(--faction-accent, var(--gold));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 242, 200, 0.28),
+    0 0 18px color-mix(in srgb, var(--faction-accent, #e4c173) 34%, transparent);
+}
+
+/* 2. Altar Live HP Progress Bar & Boss 50% Phase II Notch */
+.hq-head-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hq-hp-bar {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  overflow: visible;
+}
+
+.hq-hp-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hq-hp-fill.enemy {
+  background: linear-gradient(90deg, #b82924, #ff624f);
+  box-shadow: 0 0 8px rgba(255, 86, 68, 0.55);
+}
+
+.hq-hp-fill.player {
+  background: linear-gradient(90deg, #1d8a70, #5ef5cc);
+  box-shadow: 0 0 8px rgba(60, 194, 160, 0.5);
+}
+
+.boss-p2-notch {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  transform: translateX(-50%);
+  background: #ffe078;
+  box-shadow: 0 0 6px #ffca45;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.boss-p2-notch.triggered {
+  background: rgba(255, 92, 124, 0.45);
+  box-shadow: none;
+}
+
+/* 3. War-Table Materiality & Subtle Desktop Organic Hand Fan */
+.board-area {
+  border-radius: 12px;
+  padding: 2px;
+  background: radial-gradient(ellipse at 50% 50%, rgba(228, 193, 115, 0.05), rgba(6, 8, 14, 0.32) 72%);
+}
+
+@media (min-width: 960px) {
+  .hand-cards .full-card:nth-child(1) { transform: rotate(-2deg) translateY(2px); }
+  .hand-cards .full-card:nth-child(2) { transform: rotate(-0.8deg); }
+  .hand-cards .full-card:nth-last-child(2) { transform: rotate(0.8deg); }
+  .hand-cards .full-card:nth-last-child(1) { transform: rotate(2deg) translateY(2px); }
+  .hand-cards .full-card:only-child { transform: none; }
+  .hand-cards .full-card.playable:hover,
+  .hand-cards .full-card.selected {
+    transform: translateY(-14px) scale(1.06) rotate(0deg) !important;
+    z-index: 20;
+  }
+}
+
+/* 4. Expedition Map Ink-Scroll Cartography & GPU-Smooth Node Silhouettes */
+.map-canvas-wrap {
+  box-shadow:
+    inset 0 0 48px rgba(0, 0, 0, 0.68),
+    inset 0 1px 0 rgba(255, 238, 192, 0.16),
+    0 14px 38px rgba(0, 0, 0, 0.52);
+  background:
+    radial-gradient(ellipse at 50% 50%, rgba(44, 52, 66, 0.42) 0%, rgba(12, 16, 26, 0.88) 72%, rgba(7, 9, 14, 0.96) 100%);
+}
+
+.map-node.elite {
+  border-color: rgba(255, 116, 86, 0.68);
+  background: radial-gradient(circle at 38% 30%, #341920, #120b12);
+}
+
+.map-node.campfire {
+  border-color: rgba(255, 184, 78, 0.62);
+  background: radial-gradient(circle at 38% 30%, #332512, #120e09);
+}
+
+.map-node.shop {
+  border-color: rgba(74, 214, 178, 0.62);
+  background: radial-gradient(circle at 38% 30%, #12332c, #0a1414);
+}
+
+.map-node.event {
+  border-color: rgba(168, 126, 255, 0.62);
+  background: radial-gradient(circle at 38% 30%, #26183d, #0f0b1a);
+}
+
+.map-node.boss::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 108, 92, 0.55);
+  pointer-events: none;
+}
+
+.map-node-pill {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  z-index: 4;
+}
+
+.map-node-pill.curr {
+  background: linear-gradient(135deg, #1d7a64, #0f4438);
+  border: 1px solid #62f0cc;
+  color: #d6fff4;
+}
+
+.map-node-pill.next {
+  background: linear-gradient(135deg, #b87e1e, #6e4510);
+  border: 1px solid #ffe285;
+  color: #fff6dc;
+}
+
+/* Replace heavy box-shadow animation on available map nodes with GPU transform pulse */
+@keyframes nodePulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.055); }
+}
+
+.map-edge-flow {
+  animation: mapEdgeDash 1.4s linear infinite;
+}
+
+@keyframes mapEdgeDash {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+
+/* 5. Vault Side-by-Side Header Grid & Clean Pedestals */
+.vault-top-grid {
+  width: 100%;
+  max-width: 1180px;
+  display: grid;
+  grid-template-columns: 1.06fr 1fr;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.vault-top-grid .milestone-bar,
+.vault-top-grid .vault-loadout-bar {
+  max-width: none;
+  margin: 0;
+  height: 100%;
+}
+
+.vault-loadout-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* 6. Talents Visual Level Pips & Quest Progress Bars */
+.talent-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.talent-pip {
+  width: 11px;
+  height: 5px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(206, 169, 98, 0.25);
+}
+
+.talent-pip.filled {
+  background: linear-gradient(90deg, #3cc2a0, #ffe078);
+  border-color: #ffe285;
+  box-shadow: 0 0 6px rgba(228, 193, 115, 0.45);
+}
+
+.talent-card-item.maxed {
+  border-color: rgba(228, 193, 115, 0.55);
+  background: linear-gradient(90deg, rgba(64, 50, 18, 0.36), rgba(16, 22, 34, 0.92));
+}
+
+.quest-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  margin-top: 4px;
+  overflow: hidden;
+}
+
+.quest-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #3cc2a0, #e4c173);
+  transition: width 0.28s ease;
+}
+
+/* 7. Post-Battle Reward Draft Rarity Glow */
+.draft-row .full-card.rarity-epic { box-shadow: 0 0 22px rgba(194, 117, 255, 0.34); }
+.draft-row .full-card.rarity-legendary { box-shadow: 0 0 28px rgba(255, 202, 69, 0.46); }
+.draft-row .full-card.rarity-mythic { box-shadow: 0 0 34px rgba(255, 92, 124, 0.58), 0 0 18px rgba(82, 255, 217, 0.36); }
+
+/* Responsive Overrides for New Visual Craft Elements */
+@media (max-width: 900px) and (orientation: portrait) {
+  .hq-hp-bar { display: none; }
+  .vault-top-grid { grid-template-columns: 1fr; gap: 8px; }
+}
+
+@media (max-height: 540px) and (orientation: landscape) {
+  /* Wider 78px Board Units so 3-4 Chinese characters fit cleanly without ugly ellipsis! */
+  .unit-tile {
+    width: 78px !important;
+    min-width: 74px !important;
+    flex: 0 0 78px !important;
+  }
+  .unit-tile .stat-orb { min-width: 15px !important; height: 15px !important; font-size: 10px !important; }
+  .unit-tile .unit-name-mini { font-size: 8.5px !important; letter-spacing: -0.2px; }
+
+  /* Compact Altar HP Bar inside 160px Portrait Altar Cards */
+  .hq-head-wrap { gap: 3px; }
+  .hq-hp-bar { height: 3.5px; }
+
+  /* Side-by-Side Vault Header -> Collection Grid Immediately Visible Above the Fold! */
+  .vault-top-grid {
+    grid-template-columns: 1.08fr 1fr !important;
+    gap: 6px !important;
+  }
+  .vault-loadout-sub { display: none; }
+  .milestone-header { font-size: 11px !important; }
+  .milestone-chest { min-width: 52px !important; padding: 4px 6px !important; font-size: 9.5px !important; }
+
+  /* Compact Single-Screen Post-Battle Reward Draft (Fits 390px cleanly!) */
+  .center-screen .panel-card { padding: 8px 14px !important; gap: 6px !important; }
+  .draft-row { gap: 10px !important; flex-wrap: nowrap !important; }
+  .draft-row .full-card.large { width: 114px !important; height: 154px !important; }
+  .draft-row .full-card.large .card-art-frame { height: 64px !important; }
+  .draft-row .full-card.large .card-name { font-size: 11px !important; }
+  .draft-row .full-card.large .card-desc { font-size: 8.5px !important; -webkit-line-clamp: 2 !important; }
+  .map-node-pill { font-size: 8.5px; padding: 0 5px; top: -7px; }
+  .map-node.boss .map-node-sub { display: block !important; font-size: 8.5px; max-width: 70px; color: #ffbaae; }
+  .map-legend-items { font-size: 9.5px; gap: 6px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .map-legend-items::-webkit-scrollbar { display: none; }
+}
+
+/* ==================== 10. KINETIC COMBAT CHOREOGRAPHY & WAR-TABLE LAYOUT CRAFT ==================== */
+
+/* Tactile Deploy Slam & Frontline Advance Rush (GPU-only transform/opacity) */
+.unit-tile.unit-just-deployed {
+  animation: unitDeploySlam 340ms cubic-bezier(0.18, 1.28, 0.34, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes unitDeploySlam {
+  0%   { opacity: 0.25; transform: translate3d(0, -16px, 0) scale(1.22); }
+  58%  { opacity: 1; transform: translate3d(0, 2px, 0) scale(0.95); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.unit-tile.unit-just-advanced {
+  animation: unitAdvanceRush 320ms cubic-bezier(0.16, 1.22, 0.32, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes unitAdvanceRush {
+  0%   { opacity: 0.6; transform: translate3d(0, 20px, 0) scale(0.92); }
+  62%  { opacity: 1; transform: translate3d(0, -3px, 0) scale(1.06); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* Altar Under-Attack Impact Flash */
+.hq-card.hq-hit-flash {
+  border-color: #ff6e54 !important;
+  animation: hqHitFlash 280ms ease-out both;
+}
+
+@keyframes hqHitFlash {
+  0%   { transform: scale(1.03); opacity: 1; }
+  45%  { transform: translate3d(-4px, 2px, 0) scale(0.97); opacity: 0.88; }
+  100% { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+
+/* Floating Micro Combat Tag near Impact (伏击先手 / 无伤打击 / 绝杀一击!) */
+.fx-combat-tag {
+  position: fixed;
+  z-index: 126;
+  pointer-events: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-gold);
+  background: linear-gradient(135deg, rgba(22, 26, 40, 0.96), rgba(10, 12, 20, 0.98));
+  color: #fff4d6;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.78);
+  transform: translate3d(-50%, -50%, 0) scale(0.75);
+  opacity: 0;
+  animation: combatTagPop 780ms cubic-bezier(0.18, 1.32, 0.34, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.fx-combat-tag.tone-ambush {
+  border-color: #c894ff;
+  background: linear-gradient(135deg, rgba(66, 28, 114, 0.96), rgba(24, 14, 48, 0.98));
+  color: #f0ddff;
+}
+
+.fx-combat-tag.tone-jade {
+  border-color: #62f0cc;
+  background: linear-gradient(135deg, rgba(18, 72, 60, 0.96), rgba(10, 32, 30, 0.98));
+  color: #c6fff0;
+}
+
+.fx-combat-tag.tone-lethal {
+  padding: 5px 14px;
+  font-size: 14.5px;
+  border-color: #ffe285;
+  background: linear-gradient(135deg, rgba(176, 26, 42, 0.98), rgba(134, 82, 16, 0.98));
+  color: #fff8de;
+  box-shadow: 0 8px 28px rgba(255, 76, 68, 0.65), 0 0 18px rgba(255, 214, 112, 0.55);
+}
+
+@keyframes combatTagPop {
+  0%   { opacity: 0; transform: translate3d(-50%, -30%, 0) scale(0.68); }
+  22%  { opacity: 1; transform: translate3d(-50%, -62%, 0) scale(1.08); }
+  75%  { opacity: 1; transform: translate3d(-50%, -74%, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(-50%, -95%, 0) scale(0.94); }
+}
+
+/* Heavy Crit Floating Damage Pop (>= 4 dmg!) */
+.float-pop.dmg.crit {
+  font-size: 24px;
+  color: #ffe694;
+  text-shadow: 0 2px 10px rgba(224, 46, 36, 0.95), 0 0 14px rgba(255, 168, 64, 0.8);
+}
+
+/* War-Table Refined Framing & Altar Interactive Polish */
+.altar-column .hq-card {
+  cursor: pointer;
+}
+
+.altar-column .hq-card:hover {
+  border-color: var(--gold);
+}
+
+.lane-row.frontline {
+  position: relative;
+}
+
+.lane-row.frontline::before {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: -1px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(228, 193, 115, 0.55), transparent);
+  pointer-events: none;
+}
+
+.lane-row.frontline.owner-player::before {
+  background: linear-gradient(90deg, transparent, rgba(98, 240, 204, 0.8), transparent);
+}
+
+.lane-row.frontline.owner-enemy::before {
+  background: linear-gradient(90deg, transparent, rgba(255, 104, 88, 0.82), transparent);
+}
+
+/* Subtle Desktop Sidebar Combat Log Section Header */
+.log-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold-dim);
+  padding: 2px 2px 0;
+  margin-bottom: -4px;
+  letter-spacing: 0.5px;
+}
+
+.log-section-head small {
+  font-weight: 500;
+  font-size: 10px;
+  opacity: 0.72;
+}
+
+@media (max-width: 900px), (max-height: 540px) and (orientation: landscape) {
+  .log-section-head { display: none !important; }
+  .float-pop.dmg.crit { font-size: 19px; }
+  .fx-combat-tag { font-size: 10.5px; padding: 2px 8px; }
+  .fx-combat-tag.tone-lethal { font-size: 12.5px; padding: 4px 11px; }
 }

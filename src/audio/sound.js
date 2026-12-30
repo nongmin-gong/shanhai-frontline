@@ -1529,6 +1529,53 @@
         osc.stop(t + 0.44);
       });
     }
+
+    /** Crisp layered collision SFX triggered at the exact millisecond of impact/hit-stop. */
+    playImpactHit(kind = 'beast', isHeavy = false, isLethal = false) {
+      const ctx = this._ensureSfx();
+      if (!ctx) return;
+      const t = ctx.currentTime;
+
+      if (kind === 'artillery') {
+        // Fiery mortar detonation: low shockwave + wide crackling explosion burst
+        this._playTaiko(ctx, t, isHeavy ? 0.56 : 0.42, this.sfxBus, this.sfxWetBus, 0.68, 0);
+        this._playNoise(ctx, t, 0.36, 'lowpass', 2400, 260, 0.9, isHeavy ? 0.36 : 0.28, this.sfxBus, this.sfxWetBus, 0.34, 0);
+        this._playNoise(ctx, t, 0.14, 'bandpass', 1600, 620, 1.4, 0.22, this.sfxBus, this.sfxWetBus, 0.22, 0.08);
+      } else if (kind === 'titan' || isHeavy) {
+        // Colossal ground-crushing slam: sub-bass drop + bronze crunch
+        this._playTaiko(ctx, t, 0.58, this.sfxBus, this.sfxWetBus, 0.65, 0);
+        const sub = ctx.createOscillator();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(102, t);
+        sub.frequency.exponentialRampToValueAtTime(34, t + 0.32);
+        const sg = ctx.createGain();
+        this._env(sg, t, 0.004, 0.34, 0.52);
+        sub.connect(sg);
+        this._routeVoice(ctx, sg, this.sfxBus, this.sfxWetBus, 0.2, 0);
+        sub.start(t);
+        sub.stop(t + 0.38);
+        this._playNoise(ctx, t, 0.18, 'bandpass', 1900, 480, 1.5, 0.26, this.sfxBus, this.sfxWetBus, 0.24, 0);
+      } else if (kind === 'aerial') {
+        // High-speed razor wind-blade slice + crisp steel chime
+        this._playNoise(ctx, t, 0.16, 'bandpass', 3600, 1150, 2.2, 0.22, this.sfxBus, this.sfxWetBus, 0.26, 0.12);
+        this._playBronzeBell(ctx, 1174.66, t, 0.22, 0.09, this.sfxBus, this.sfxWetBus, -0.1, false);
+      } else if (kind === 'ambush') {
+        // Sudden chilling fang-snap + sharp dissonant metallic sting
+        this._playNoise(ctx, t, 0.12, 'bandpass', 4200, 1400, 2.6, 0.24, this.sfxBus, this.sfxWetBus, 0.28, -0.15);
+        this._playBronzeBell(ctx, 622.25, t, 0.34, 0.14, this.sfxBus, this.sfxWetBus, 0.15, true);
+      } else {
+        // Punchy feral claw / melee crunch
+        this._playTaiko(ctx, t, 0.34, this.sfxBus, this.sfxWetBus, 1.15, 0);
+        this._playNoise(ctx, t, 0.11, 'bandpass', 2500, 780, 1.8, 0.22, this.sfxBus, this.sfxWetBus, 0.2, 0);
+      }
+
+      if (isLethal) {
+        // Triumphant finishing blow resonant temple gong + luminous fifth chord
+        this._playBronzeBell(ctx, 146.83, t + 0.02, 1.5, 0.36, this.sfxBus, this.sfxWetBus, 0, false);
+        this._playBronzeBell(ctx, 440.0, t + 0.04, 1.1, 0.18, this.sfxBus, this.sfxWetBus, -0.2, false);
+        this._playBronzeBell(ctx, 587.33, t + 0.06, 1.2, 0.16, this.sfxBus, this.sfxWetBus, 0.2, false);
+      }
+    }
   }
 
   SHF.sound = new SoundEngine();

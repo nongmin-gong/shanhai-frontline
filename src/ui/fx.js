@@ -244,7 +244,11 @@
       this._shockwaves = [];
       this._rays = [];
       this._flashes = [];
+      this._slashes = [];
+      this._reticles = [];
+      this._trails = [];
       this._ceremony = null;
+      this._speedScale = 1;
 
       this._rafId = null;
       this._lastTick = 0;
@@ -258,6 +262,15 @@
       this._comboFadeTimer = null;
       this._comboRemoveTimer = null;
       this._bossCutInFinish = null;
+    }
+
+    setSpeedScale(scale = 1) {
+      const n = Number(scale);
+      this._speedScale = clamp(Number.isFinite(n) ? n : 1, 0.45, 1.25);
+    }
+
+    _ms(ms) {
+      return Math.max(24, Math.round(ms * (this._speedScale || 1)));
     }
 
     mount() {
@@ -330,12 +343,15 @@
       // 2. Crisp opaque-core debris shards (ink + faction edge)
       this._renderDebrisPass(ctx, now, dt);
 
-      // 3. Additive HDR VFX pass (flashes, volumetric rays, shockwaves, sparks/stars/prisms)
+      // 3. Additive HDR VFX pass (flashes, volumetric rays, shockwaves, reticles, trails, slashes, sparks)
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       this._renderFlashes(ctx, now);
       this._renderRays(ctx, now);
       this._renderShockwaves(ctx, now);
+      this._renderReticles(ctx, now);
+      this._renderTrails(ctx, now, dt);
+      this._renderSlashes(ctx, now);
       this._renderAdditiveParticles(ctx, now, dt);
       ctx.restore();
 
@@ -344,7 +360,10 @@
         this._particles.length > 0 ||
         this._shockwaves.length > 0 ||
         this._rays.length > 0 ||
-        this._flashes.length > 0
+        this._flashes.length > 0 ||
+        this._slashes.length > 0 ||
+        this._reticles.length > 0 ||
+        this._trails.length > 0
       ) {
         this._rafId = RAF(this._boundTick);
       } else {
@@ -755,6 +774,473 @@
       }
     }
 
+    // ==================== 60FPS CANVAS SLASHES, RETICLES & PROJECTILES ====================
+    _spawnCanvasSlash(x, y, opts = {}) {
+      if (!this.ctx) this.mount();
+      if (!this.ctx) return;
+
+      const style = opts.style || 'claw';
+      const defaults = {
+        claw: { radius: 52, color: '#ff7854', secondaryColor: '#ffca45', duration: this._ms(280) },
+        heavy: { radius: 86, color: '#ff4d42', secondaryColor: '#ffca45', duration: this._ms(340) },
+        cross: { radius: 58, color: '#62f0cc', secondaryColor: '#b8fff0', duration: this._ms(260) },
+        ambush: { radius: 60, color: '#c275ff', secondaryColor: '#ffe285', duration: this._ms(300) },
+        counter: { radius: 54, color: '#ffca45', secondaryColor: '#fff6cc', duration: this._ms(250) },
+        chevron: { radius: 44, color: '#62f0cc', secondaryColor: '#ffffff', duration: this._ms(240) }
+      }[style] || { radius: 54, color: '#ff7854', secondaryColor: '#ffca45', duration: this._ms(280) };
+
+      this._slashes.push({
+        x,
+        y,
+        style,
+        angle: opts.angle !== undefined ? opts.angle : -0.45,
+        radius: opts.radius || defaults.radius,
+        color: opts.color || defaults.color,
+        secondaryColor: opts.secondaryColor || defaults.secondaryColor,
+        duration: Math.max(110, opts.duration || defaults.duration),
+        start: NOW()
+      });
+      this._ensureLoop();
+    }
+
+    _drawTaperedArc(ctx, x, y, radius, startAng, endAng, thickness, color, alpha, jagged = false) {
+      if (alpha <= 0.005 || thickness <= 0.2) return;
+      const steps = 16;
+      const traceBand = (scale) => {
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const a = startAng + (endAng - startAng) * u;
+          const taper = Math.sin(u * Math.PI);
+          const tooth = jagged && i > 1 && i < steps - 1 && i % 2 === 0 ? 1.48 : 1;
+          const w = thickness * scale * taper * tooth;
+          const px = x + Math.cos(a) * (radius + w);
+          const py = y + Math.sin(a) * (radius + w);
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        for (let i = steps; i >= 0; i--) {
+          const u = i / steps;
+          const a = startAng + (endAng - startAng) * u;
+          const taper = Math.sin(u * Math.PI);
+          const tooth = jagged && i > 1 && i < steps - 1 && i % 2 === 0 ? 1.18 : 1;
+          const w = thickness * scale * 0.36 * taper * tooth;
+          ctx.lineTo(x + Math.cos(a) * (radius - w), y + Math.sin(a) * (radius - w));
+        }
+        ctx.closePath();
+      };
+
+      traceBand(2.05);
+      ctx.fillStyle = rgba(color, alpha * 0.28);
+      ctx.fill();
+
+      traceBand(1.0);
+      ctx.fillStyle = rgba(color, alpha * 0.9);
+      ctx.fill();
+
+      traceBand(0.42);
+      ctx.fillStyle = rgba('#ffffff', alpha * 0.95);
+      ctx.fill();
+    }
+
+    _renderSlashes(ctx, now) {
+      const list = this._slashes;
+      for (let i = 0; i < list.length; i++) {
+        const s = list[i];
+        const t = (now - s.start) / s.duration;
+        if (t >= 1) {
+          swapRemove(list, i);
+          i--;
+          continue;
+        }
+
+        const alpha = t < 0.14 ? t / 0.14 : Math.pow(1 - (t - 0.14) / 0.86, 1.45);
+        if (alpha <= 0.005) continue;
+
+        const sweepHead = easeOutCubic(clamp(t / 0.32, 0, 1));
+        const sweepTail = clamp((t - 0.16) / 0.84, 0, 1) * 0.35;
+        const thickScale = 1 - t * 0.45;
+
+        ctx.save();
+        ctx.translate(s.x, s.y);
+
+        if (s.style === 'claw') {
+          ctx.rotate(s.angle + 0.45);
+          const offsets = [-16, 0, 16];
+          for (let k = 0; k < 3; k++) {
+            const pHead = easeOutCubic(clamp((t - k * 0.04) / 0.3, 0, 1));
+            if (pHead <= 0.02) continue;
+            const r = s.radius * (k === 1 ? 1.0 : 0.9);
+            const a0 = -1.05 + sweepTail * 0.7;
+            const a1 = -1.05 + 2.1 * pHead;
+            this._drawTaperedArc(
+              ctx,
+              0,
+              offsets[k],
+              r,
+              a0,
+              a1,
+              (k === 1 ? 7.5 : 5.8) * thickScale,
+              k === 1 ? s.secondaryColor : s.color,
+              alpha
+            );
+          }
+        } else if (s.style === 'heavy') {
+          ctx.rotate(s.angle);
+          const r = s.radius * (0.94 + 0.12 * easeOutCubic(t));
+          const a0 = -1.35 + sweepTail * 0.8;
+          const a1 = -1.35 + 2.7 * sweepHead;
+          this._drawTaperedArc(ctx, 0, 0, r, a0, a1, 16 * thickScale, s.color, alpha);
+          this._drawTaperedArc(ctx, 0, 0, r * 1.14, a0 + 0.18, a1 - 0.08, 7.5 * thickScale, s.secondaryColor, alpha * 0.85);
+        } else if (s.style === 'cross') {
+          for (let b = 0; b < 2; b++) {
+            const pHead = easeOutCubic(clamp((t - b * 0.08) / 0.28, 0, 1));
+            if (pHead <= 0.02) continue;
+            ctx.save();
+            ctx.rotate(s.angle + (b === 0 ? 0.66 : -0.66));
+            const r = s.radius * (0.92 + 0.1 * t);
+            const a0 = -0.95 + sweepTail * 0.6;
+            const a1 = -0.95 + 1.9 * pHead;
+            this._drawTaperedArc(ctx, 0, 0, r, a0, a1, 7.2 * thickScale, b === 0 ? s.color : s.secondaryColor, alpha);
+            ctx.restore();
+          }
+        } else if (s.style === 'ambush') {
+          ctx.rotate(s.angle);
+          const r = s.radius * (0.95 + 0.08 * t);
+          const a0 = -1.05 + sweepTail * 0.65;
+          const a1 = -1.05 + 2.1 * sweepHead;
+          this._drawTaperedArc(ctx, -6, 0, r, a0, a1, 9.5 * thickScale, s.color, alpha, true);
+          this._drawTaperedArc(ctx, 6, 0, r * 0.82, a0 + Math.PI, a1 + Math.PI, 6.5 * thickScale, s.secondaryColor, alpha * 0.88, true);
+        } else if (s.style === 'chevron') {
+          ctx.rotate(s.angle);
+          const shift = lerp(14, -22, easeOutCubic(t));
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          for (let c = 0; c < 2; c++) {
+            const cy = shift + c * 16;
+            const w = s.radius * (0.62 - c * 0.12);
+            const h = w * 0.48;
+            ctx.beginPath();
+            ctx.moveTo(-w, cy + h);
+            ctx.lineTo(0, cy - h);
+            ctx.lineTo(w, cy + h);
+            ctx.strokeStyle = rgba(s.color, alpha * 0.42);
+            ctx.lineWidth = 9 * thickScale;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(-w, cy + h);
+            ctx.lineTo(0, cy - h);
+            ctx.lineTo(w, cy + h);
+            ctx.strokeStyle = rgba(s.secondaryColor, alpha * 0.94);
+            ctx.lineWidth = 3 * thickScale;
+            ctx.stroke();
+          }
+        } else {
+          // 'counter' sharp golden riposte arc
+          ctx.rotate(s.angle + Math.PI);
+          const r = s.radius * (0.95 + 0.08 * t);
+          const a0 = -1.05 + sweepTail * 0.65;
+          const a1 = -1.05 + 2.1 * sweepHead;
+          this._drawTaperedArc(ctx, 0, 0, r, a0, a1, 8.5 * thickScale, s.color, alpha);
+        }
+
+        ctx.restore();
+      }
+    }
+
+    _spawnTargetReticle(x, y, color = '#ffca45', duration = 240) {
+      if (!this.ctx) this.mount();
+      if (!this.ctx) return;
+
+      this._reticles.push({
+        x,
+        y,
+        color,
+        start: NOW(),
+        duration: Math.max(80, duration),
+        startRadius: 62,
+        endRadius: 28
+      });
+      this._ensureLoop();
+    }
+
+    _renderReticles(ctx, now) {
+      const list = this._reticles;
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        const t = (now - r.start) / r.duration;
+        if (t >= 1) {
+          swapRemove(list, i);
+          i--;
+          continue;
+        }
+
+        const eased = easeOutCubic(t);
+        const rad = lerp(r.startRadius, r.endRadius, eased);
+        const alpha = t < 0.2 ? t / 0.2 : Math.pow(1 - (t - 0.2) / 0.8, 1.6);
+        if (alpha <= 0.005) continue;
+
+        ctx.save();
+        ctx.translate(r.x, r.y);
+
+        // Rotating outer tactical dashed ring
+        ctx.save();
+        ctx.rotate(t * 1.65);
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, 0, Math.PI * 2);
+        ctx.strokeStyle = rgba(r.color, alpha * 0.85);
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Counter-rotating inner precision ring
+        ctx.save();
+        ctx.rotate(-t * 2.1);
+        ctx.beginPath();
+        ctx.arc(0, 0, rad * 0.7, 0, Math.PI * 2);
+        ctx.strokeStyle = rgba('#ffffff', alpha * 0.65);
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+        ctx.restore();
+
+        // 4 inward-collapsing corner chevrons
+        const chevRot = t * 1.1;
+        const chevDist = rad * 0.9;
+        const arm = 7.5;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let c = 0; c < 4; c++) {
+          const a = chevRot + (Math.PI * 0.25) + (c * Math.PI * 0.5);
+          ctx.save();
+          ctx.rotate(a);
+          ctx.beginPath();
+          ctx.moveTo(chevDist + arm, -arm * 0.75);
+          ctx.lineTo(chevDist, 0);
+          ctx.lineTo(chevDist + arm, arm * 0.75);
+          ctx.strokeStyle = rgba(r.color, alpha * 0.95);
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(chevDist + arm, -arm * 0.75);
+          ctx.lineTo(chevDist, 0);
+          ctx.lineTo(chevDist + arm, arm * 0.75);
+          ctx.strokeStyle = rgba('#ffffff', alpha * 0.8);
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    _spawnCanvasProjectile(x1, y1, x2, y2, kind = 'artillery') {
+      const cfgMap = {
+        artillery: {
+          duration: 290,
+          arcLift: -82,
+          coreColor: '#ffca45',
+          trailColor: '#ff7b29',
+          headRadius: 23,
+          ribbonWidth: 16,
+          sparkColors: ['#ff8e42', '#ffca45', '#fff2b2'],
+          sparkGravity: 110
+        },
+        aerial: {
+          duration: 185,
+          arcLift: -36,
+          coreColor: '#b8fff0',
+          trailColor: '#62f0cc',
+          headRadius: 18,
+          ribbonWidth: 11.5,
+          sparkColors: ['#62f0cc', '#9ce8ff', '#ffffff'],
+          sparkGravity: 18
+        },
+        order: {
+          duration: 215,
+          arcLift: -42,
+          coreColor: '#ffe896',
+          trailColor: '#4ea8ff',
+          headRadius: 19,
+          ribbonWidth: 12.5,
+          sparkColors: ['#4ea8ff', '#e4c173', '#ffffff'],
+          sparkGravity: 12
+        },
+        siege: {
+          duration: 195,
+          arcLift: -16,
+          coreColor: '#fff0b8',
+          trailColor: '#ff4d38',
+          headRadius: 25,
+          ribbonWidth: 16,
+          sparkColors: ['#ff5a3c', '#ffca45', '#ffffff'],
+          sparkGravity: 28
+        }
+      };
+      const cfg = cfgMap[kind] || cfgMap.order;
+      const duration = this._ms(cfg.duration);
+
+      if (!this.ctx) this.mount();
+      if (!this.ctx) return wait(duration);
+
+      const cx = (x1 + x2) * 0.5;
+      const cy = (y1 + y2) * 0.5 + cfg.arcLift;
+
+      return new Promise((resolve) => {
+        this._trails.push({
+          x1,
+          y1,
+          x2,
+          y2,
+          cx,
+          cy,
+          kind,
+          cfg,
+          start: NOW(),
+          duration,
+          fadeDuration: 110,
+          pts: [{ x: x1, y: y1 }],
+          lastSparkAt: 0,
+          resolved: false,
+          impactAt: 0,
+          resolve
+        });
+        this._ensureLoop();
+      });
+    }
+
+    _renderTrails(ctx, now) {
+      const list = this._trails;
+      for (let i = 0; i < list.length; i++) {
+        const tr = list[i];
+        const cfg = tr.cfg;
+        let t = (now - tr.start) / tr.duration;
+
+        if (!tr.resolved) {
+          const clampedT = clamp(t, 0, 1);
+          const u = 1 - clampedT;
+          const px = u * u * tr.x1 + 2 * u * clampedT * tr.cx + clampedT * clampedT * tr.x2;
+          const py = u * u * tr.y1 + 2 * u * clampedT * tr.cy + clampedT * clampedT * tr.y2;
+
+          tr.pts.push({ x: px, y: py });
+          if (tr.pts.length > 18) tr.pts.shift();
+
+          // Live trailing ember sparks
+          const sparkInterval = tr.kind === 'artillery' ? 14 : 22;
+          if (now - tr.lastSparkAt >= sparkInterval) {
+            tr.lastSparkAt = now;
+            const burstCount = tr.kind === 'artillery' ? 2 : 1;
+            for (let s = 0; s < burstCount; s++) {
+              const ang = Math.random() * Math.PI * 2;
+              const spd = 25 + Math.random() * (tr.kind === 'artillery' ? 95 : 65);
+              this._particles.push({
+                x: px + (Math.random() - 0.5) * 8,
+                y: py + (Math.random() - 0.5) * 8,
+                ox: px,
+                oy: py,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                size: 2.2 + Math.random() * 2.8,
+                rot: ang,
+                vRot: 0,
+                color: cfg.sparkColors[(Math.random() * cfg.sparkColors.length) | 0],
+                inkColor: '#000',
+                shape: 'spark',
+                gravity: cfg.sparkGravity,
+                drag: 0.92,
+                swirl: 0,
+                start: now,
+                duration: 240 + Math.random() * 160
+              });
+            }
+          }
+
+          if (t >= 1) {
+            tr.resolved = true;
+            tr.impactAt = now;
+            tr.resolve();
+          }
+        }
+
+        const fadeAlpha = tr.resolved ? clamp(1 - (now - tr.impactAt) / tr.fadeDuration, 0, 1) : 1;
+        if (tr.resolved && fadeAlpha <= 0.01) {
+          swapRemove(list, i);
+          i--;
+          continue;
+        }
+
+        // Tapered multi-point luminous ribbon tail
+        const pts = tr.pts;
+        if (pts.length > 1) {
+          ctx.lineCap = 'round';
+          for (let j = 1; j < pts.length; j++) {
+            const frac = j / pts.length;
+            const a = pts[j - 1];
+            const b = pts[j];
+
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = rgba(cfg.trailColor, frac * 0.48 * fadeAlpha);
+            ctx.lineWidth = Math.max(1.5, frac * cfg.ribbonWidth);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = rgba('#ffffff', frac * 0.94 * fadeAlpha);
+            ctx.lineWidth = Math.max(1, frac * cfg.ribbonWidth * 0.36);
+            ctx.stroke();
+          }
+        }
+
+        // Blazing radial projectile head while in flight
+        if (!tr.resolved && pts.length > 0) {
+          const head = pts[pts.length - 1];
+          const prev = pts.length > 1 ? pts[pts.length - 2] : { x: tr.x1, y: tr.y1 };
+          const dir = Math.atan2(head.y - prev.y, head.x - prev.x);
+
+          const grad = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, cfg.headRadius);
+          grad.addColorStop(0, rgba('#ffffff', 0.98));
+          grad.addColorStop(0.3, rgba(cfg.coreColor, 0.88));
+          grad.addColorStop(0.68, rgba(cfg.trailColor, 0.34));
+          grad.addColorStop(1, rgba(cfg.trailColor, 0));
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(head.x, head.y, cfg.headRadius, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (tr.kind === 'aerial' || tr.kind === 'siege') {
+            ctx.save();
+            ctx.translate(head.x, head.y);
+            ctx.rotate(dir);
+            const len = tr.kind === 'siege' ? 28 : 18;
+            const span = tr.kind === 'siege' ? 7 : 10;
+            ctx.beginPath();
+            ctx.moveTo(len, 0);
+            ctx.lineTo(-4, -span);
+            ctx.lineTo(2, 0);
+            ctx.lineTo(-4, span);
+            ctx.closePath();
+            ctx.fillStyle = rgba('#ffffff', 0.92);
+            ctx.fill();
+            ctx.restore();
+          } else if (tr.kind === 'order') {
+            ctx.save();
+            ctx.translate(head.x, head.y);
+            ctx.rotate(now * 0.012);
+            ctx.strokeStyle = rgba(cfg.coreColor, 0.92);
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(-7, -7, 14, 14);
+            ctx.restore();
+          }
+        }
+      }
+    }
+
     // ==================== STACKING TRIGGER CALLOUTS ====================
     pushCallout(title, detail = '', tone = 'gold') {
       if (typeof document === 'undefined') return;
@@ -825,26 +1311,123 @@
         if (tc) {
           const startX = this._vw * 0.35;
           const startY = owner === 'enemy' ? this._vh * 0.25 : this._vh * 0.72;
-          await this._spawnProjectile(startX, startY, tc.x, tc.y, 'order');
+          const projKind = target && target.type === 'hq' ? 'siege' : 'order';
+          await this._spawnCanvasProjectile(startX, startY, tc.x, tc.y, projKind);
           this._spawnImpactRing(tc.x, tc.y, 'order');
           this._spawnParticleBurst({
             x: tc.x,
             y: tc.y,
             count: 14,
-            colors: ['#8cd0ff', '#e4c173', '#ffffff'],
+            colors: projKind === 'siege' ? ['#ff5a3c', '#ffca45', '#ffffff'] : ['#8cd0ff', '#e4c173', '#ffffff'],
             minSpeed: 70,
             maxSpeed: 185,
             minSize: 3,
             maxSize: 7,
-            duration: 420,
+            duration: this._ms(420),
             shape: 'spark'
           });
         }
       }
 
-      await wait(520);
+      await wait(this._ms(520));
       el.classList.add('fade-out');
-      setTimeout(() => el.remove(), 260);
+      setTimeout(() => el.remove(), this._ms(260));
+    }
+
+    // ==================== COMBAT CHOREOGRAPHY HELPERS ====================
+    _playImpactSfx(kind, isHeavy = false, isLethal = false) {
+      if (SHF.sound && typeof SHF.sound.playImpactHit === 'function') {
+        SHF.sound.playImpactHit(kind, isHeavy, isLethal);
+      }
+    }
+
+    _applyTargetRecoil(el, nx, ny, px = 12, isHq = false) {
+      if (!el) return;
+      el.classList.add('shake-hit');
+      if (isHq) el.classList.add('hq-hit-flash');
+
+      const rx = (nx * px).toFixed(1);
+      const ry = (ny * px).toFixed(1);
+      el.style.transition = `transform ${this._ms(72)}ms cubic-bezier(0.18, 0.9, 0.3, 1)`;
+      el.style.transform = `translate3d(${rx}px, ${ry}px, 0) scale(0.96)`;
+
+      setTimeout(() => {
+        if (!el.isConnected) return;
+        el.style.transition = `transform ${this._ms(115)}ms cubic-bezier(0.22, 1.25, 0.36, 1)`;
+        el.style.transform = '';
+      }, this._ms(78));
+    }
+
+    _spawnCombatTag(x, y, text, tone = 'gold') {
+      if (typeof document === 'undefined' || !text) return;
+      if (!this.fxLayer) this.mount();
+      if (!this.fxLayer) return;
+
+      const palette = {
+        gold: { bg: 'rgba(28, 22, 10, 0.9)', border: '#ffca45', color: '#fff3c4' },
+        violet: { bg: 'rgba(26, 14, 42, 0.92)', border: '#c275ff', color: '#f3d9ff' },
+        cyan: { bg: 'rgba(10, 32, 32, 0.9)', border: '#62f0cc', color: '#d8fff5' },
+        crimson: { bg: 'rgba(38, 12, 14, 0.92)', border: '#ff5a3c', color: '#ffd9d0' },
+        lethal: { bg: 'linear-gradient(90deg, rgba(110,18,36,0.95), rgba(145,84,12,0.95))', border: '#ffca45', color: '#fff8d6' }
+      }[tone] || { bg: 'rgba(20, 22, 30, 0.9)', border: '#ffca45', color: '#fff3c4' };
+
+      const sx = clamp(x, 76, Math.max(76, this._vw - 76));
+      const sy = clamp(y, 44, Math.max(44, this._vh - 44));
+
+      const tag = document.createElement('div');
+      tag.className = `fx-combat-tag tone-${tone}`;
+      tag.textContent = text;
+      tag.style.cssText =
+        `position:fixed;left:${sx.toFixed(1)}px;top:${sy.toFixed(1)}px;z-index:142;pointer-events:none;` +
+        `padding:3px 10px;border-radius:999px;border:1px solid ${palette.border};` +
+        `background:${palette.bg};color:${palette.color};font-size:12px;font-weight:800;` +
+        `letter-spacing:0.6px;white-space:nowrap;` +
+        `transform:translate3d(-50%,-40%,0) scale(0.84);opacity:0;` +
+        `transition:transform ${this._ms(180)}ms cubic-bezier(0.18,1.25,0.34,1), opacity ${this._ms(180)}ms ease;`;
+      this.fxLayer.appendChild(tag);
+
+      RAF(() => {
+        if (!tag.isConnected) return;
+        tag.style.opacity = '1';
+        tag.style.transform = 'translate3d(-50%, -100%, 0) scale(1)';
+      });
+
+      setTimeout(() => {
+        if (!tag.isConnected) return;
+        tag.style.opacity = '0';
+        tag.style.transform = 'translate3d(-50%, -145%, 0) scale(0.95)';
+        setTimeout(() => tag.remove(), this._ms(190));
+      }, this._ms(680));
+    }
+
+    async _triggerLethalFinisher(tc) {
+      const minDim = Math.min(this._vw, this._vh);
+      this._spawnGodRays(tc.x, tc.y, {
+        count: 14,
+        radius: minDim * 0.56,
+        duration: this._ms(720),
+        colors: ['#ff4d6d', '#ffca45', '#fff2b2'],
+        rotSpeed: 0.65,
+        maxAlpha: 0.5
+      });
+      this._spawnFlash(tc.x, tc.y, minDim * 0.34, '#ff4d6d', this._ms(360), 0.9);
+      this._spawnShockwave(null, tc.x, tc.y, 'mythic', minDim * 0.44, this._ms(520), false);
+      this._spawnShockwave(null, tc.x, tc.y, 'mythic-prism', minDim * 0.58, this._ms(600), true);
+      this._spawnParticleBurst({
+        x: tc.x,
+        y: tc.y,
+        count: 40,
+        colors: ['#ff4d6d', '#ffca45', '#fff4c2', '#ff8547', '#ffffff'],
+        minSpeed: 135,
+        maxSpeed: 360,
+        minSize: 4.5,
+        maxSize: 11,
+        duration: this._ms(640),
+        shape: 'mixed'
+      });
+      this._triggerScreenShake('heavy', this._ms(340));
+      this._spawnCombatTag(tc.x, tc.y - 34, '⚔ 绝杀一击!', 'lethal');
+      await wait(this._ms(110));
     }
 
     // ==================== CHOREOGRAPHED ATTACK ANIMATION ====================
@@ -854,163 +1437,399 @@
       const atkEl = document.querySelector(`.unit-tile[data-unit-uid="${attacker.uid}"]`);
       const tgtEl = findTargetEl(target);
       if (!atkEl || !tgtEl) {
-        await wait(160);
+        await wait(this._ms(140));
         return;
       }
 
       const ac = getElCenter(atkEl);
       const tc = getElCenter(tgtEl);
       if (!ac || !tc) {
-        await wait(160);
+        await wait(this._ms(140));
         return;
       }
+
       const dx = tc.x - ac.x;
       const dy = tc.y - ac.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const attackAngle = Math.atan2(dy, dx);
+      const deal = (preview && Number(preview.deal)) || Number(attacker.atk) || 0;
+      const isHq = Boolean(target && target.type === 'hq');
+      const isLethal = Boolean(isHq && preview && preview.isLethal);
+      const isHeavyHit = deal >= 4 || isLethal;
 
       atkEl.classList.add('anim-attacking');
 
-      if (preview && preview.ambushFirst && target.type === 'unit') {
-        this.pushCallout('⚡ 伏击先手触发！', '防守方抢先造成伤害，若击杀攻击者则自身无伤', 'carcosa');
-        tgtEl.classList.add('anim-attacking');
-        tgtEl.style.transition = 'transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1)';
-        tgtEl.style.transform = `translate(${-dx * 0.32}px, ${-dy * 0.32}px) scale(1.08)`;
-        await wait(190);
-        this._spawnImpactRing(ac.x, ac.y, 'ambush');
-        this._spawnSlash(ac.x, ac.y, '#c894ff');
-        this._spawnParticleBurst({
-          x: ac.x,
-          y: ac.y,
-          count: 12,
-          colors: ['#c894ff', '#ffe285', '#ffffff'],
-          minSpeed: 90,
-          maxSpeed: 210,
-          duration: 380,
-          shape: 'spark'
-        });
-        atkEl.classList.add('shake-hit');
+      try {
+        // Step 0 — Target Lock-On Reticle
+        const reticleColor =
+          preview && preview.ambushFirst
+            ? '#c275ff'
+            : isLethal || attacker.unitClass === 'titan'
+            ? '#ff4d6d'
+            : attacker.unitClass === 'artillery'
+            ? '#ff8e42'
+            : attacker.unitClass === 'aerial'
+            ? '#62f0cc'
+            : '#ffca45';
+        this._spawnTargetReticle(tc.x, tc.y, reticleColor, this._ms(220));
+
+        // Branch A — Ambush Pre-Emptive Counter
+        if (preview && preview.ambushFirst && target.type === 'unit') {
+          atkEl.style.transition = `transform ${this._ms(95)}ms ease-out`;
+          atkEl.style.transform = `translate3d(${(dx * 0.16).toFixed(1)}px, ${(dy * 0.16).toFixed(1)}px, 0) scale(1.04)`;
+          await wait(this._ms(80));
+
+          this.pushCallout('⚡ 伏击先手触发！', '防守方抢先造成伤害，若击杀攻击者则自身无伤', 'carcosa');
+          tgtEl.classList.add('anim-attacking');
+          tgtEl.style.transition = `transform ${this._ms(125)}ms cubic-bezier(0.2, 0.85, 0.25, 1)`;
+          tgtEl.style.transform = `translate3d(${(-dx * 0.34).toFixed(1)}px, ${(-dy * 0.34).toFixed(1)}px, 0) scale(1.1)`;
+          await wait(this._ms(130));
+
+          this._spawnCanvasSlash(ac.x, ac.y, { style: 'ambush', angle: attackAngle + Math.PI });
+          this._spawnImpactRing(ac.x, ac.y, 'ambush');
+          this._spawnFlash(ac.x, ac.y, 74, '#c275ff', this._ms(220), 0.65);
+          this._spawnParticleBurst({
+            x: ac.x,
+            y: ac.y,
+            count: 18,
+            colors: ['#c275ff', '#ffe285', '#ffffff'],
+            minSpeed: 95,
+            maxSpeed: 230,
+            duration: this._ms(360),
+            shape: 'spark'
+          });
+          this._spawnCombatTag(ac.x, ac.y - 26, '⚡ 伏击先手!', 'violet');
+          this._playImpactSfx('ambush', false, false);
+          this._applyTargetRecoil(atkEl, -nx, -ny, 11, false);
+
+          tgtEl.style.transition = `transform ${this._ms(165)}ms ease-out`;
+          tgtEl.style.transform = '';
+          await wait(this._ms(185));
+          tgtEl.classList.remove('anim-attacking');
+
+          if (preview.attackerDies) {
+            await wait(this._ms(120));
+            return;
+          }
+        }
+
+        // Branch B — Artillery (Parabolic Mortar Comet + Heavy Detonation)
+        if (attacker.unitClass === 'artillery') {
+          atkEl.style.transition = `transform ${this._ms(95)}ms ease-out`;
+          atkEl.style.transform = `translate3d(${(-dx * 0.08).toFixed(1)}px, ${(-dy * 0.08).toFixed(1)}px, 0) scale(1.06)`;
+          this._spawnFlash(ac.x, ac.y, 54, '#ff9c40', this._ms(170), 0.6);
+          this._spawnParticleBurst({
+            x: ac.x + nx * 16,
+            y: ac.y + ny * 16,
+            count: 8,
+            colors: ['#ff8e42', '#ffca45', '#ffffff'],
+            minSpeed: 75,
+            maxSpeed: 165,
+            minSize: 2.5,
+            maxSize: 5.5,
+            duration: this._ms(240),
+            shape: 'spark'
+          });
+
+          await this._spawnCanvasProjectile(ac.x, ac.y, tc.x, tc.y, isHq ? 'siege' : 'artillery');
+
+          this._spawnFlash(tc.x, tc.y, 108, '#ff7b38', this._ms(290), 0.78);
+          this._spawnShockwave(null, tc.x, tc.y, 'gold', 148, this._ms(360), false);
+          this._spawnShockwave(null, tc.x, tc.y, 'mythic', 192, this._ms(420), true);
+          this._spawnParticleBurst({
+            x: tc.x,
+            y: tc.y,
+            count: 24,
+            colors: ['#ff8e42', '#ffca45', '#ff5a3c', '#ffffff'],
+            minSpeed: 110,
+            maxSpeed: 280,
+            duration: this._ms(420),
+            shape: 'spark'
+          });
+          this._applyTargetRecoil(tgtEl, nx, ny, isHeavyHit ? 14 : 10, isHq);
+          this._triggerScreenShake(deal >= 4 || isHq ? 'heavy' : 'medium', this._ms(240));
+          this._playImpactSfx('artillery', isHeavyHit, isLethal);
+
+          if (isLethal) {
+            await this._triggerLethalFinisher(tc);
+          } else if (preview && preview.noRetaliation) {
+            this._spawnCombatTag(tc.x, tc.y - 28, '✨ 无伤炮击', 'gold');
+          } else if (deal >= 4) {
+            this._spawnCombatTag(tc.x, tc.y - 28, '💥 重击!', 'crimson');
+          }
+
+          atkEl.style.transition = `transform ${this._ms(140)}ms ease-out`;
+          atkEl.style.transform = '';
+          await wait(this._ms(140));
+        } else if (attacker.unitClass === 'aerial') {
+          // Branch C — Aerial (Banking Ascent + Curved Dive + X-Cross Wind Slash)
+          const tilt = dx >= 0 ? -7 : 7;
+          atkEl.style.transition = `transform ${this._ms(90)}ms ease-out`;
+          atkEl.style.transform = `translate3d(0, -10px, 0) scale(1.1) rotate(${tilt}deg)`;
+          await wait(this._ms(80));
+
+          atkEl.style.transition = `transform ${this._ms(165)}ms cubic-bezier(0.18, 0.88, 0.28, 1)`;
+          atkEl.style.transform = `translate3d(${(dx * 0.44).toFixed(1)}px, ${(dy * 0.44).toFixed(1)}px, 0) scale(1.12) rotate(${-tilt * 0.7}deg)`;
+          await this._spawnCanvasProjectile(ac.x, ac.y, tc.x, tc.y, 'aerial');
+
+          this._spawnCanvasSlash(tc.x, tc.y, { style: 'cross', angle: attackAngle });
+          this._spawnImpactRing(tc.x, tc.y, 'aerial');
+          this._spawnFlash(tc.x, tc.y, 82, '#62f0cc', this._ms(220), 0.62);
+          this._spawnParticleBurst({
+            x: tc.x,
+            y: tc.y,
+            count: 18,
+            colors: ['#62f0cc', '#9ce8ff', '#ffffff'],
+            minSpeed: 95,
+            maxSpeed: 245,
+            duration: this._ms(360),
+            shape: 'spark'
+          });
+          this._applyTargetRecoil(tgtEl, nx, ny, isHeavyHit ? 12 : 9, isHq);
+          this._playImpactSfx('aerial', isHeavyHit, isLethal);
+
+          if (isLethal) {
+            await this._triggerLethalFinisher(tc);
+          } else if (preview && preview.noRetaliation) {
+            this._spawnCombatTag(tc.x, tc.y - 28, '✨ 制空无伤', 'cyan');
+          }
+
+          atkEl.style.transition = `transform ${this._ms(170)}ms ease-out`;
+          atkEl.style.transform = '';
+          await wait(this._ms(150));
+        } else if (attacker.unitClass === 'titan') {
+          // Branch D — Titan (Colossal Leap Slam + Hit-Stop + Heavy Cleave)
+          atkEl.style.transition = `transform ${this._ms(135)}ms cubic-bezier(0.22, 0.85, 0.3, 1)`;
+          atkEl.style.transform = `translate3d(${(dx * 0.12).toFixed(1)}px, ${(dy * 0.12 - 20).toFixed(1)}px, 0) scale(1.24)`;
+          await wait(this._ms(135));
+          await wait(this._ms(75)); // Apex hang
+
+          atkEl.style.transition = `transform ${this._ms(90)}ms cubic-bezier(0.45, 0, 0.85, 0.35)`;
+          atkEl.style.transform = `translate3d(${(dx * 0.62).toFixed(1)}px, ${(dy * 0.62).toFixed(1)}px, 0) scale(1.06)`;
+          await wait(this._ms(90));
+
+          this._spawnCanvasSlash(tc.x, tc.y, { style: 'heavy', angle: attackAngle });
+          this._spawnFlash(tc.x, tc.y, 126, '#ff5a3c', this._ms(310), 0.85);
+          this._spawnShockwave(null, tc.x, tc.y, 'gold', 142, this._ms(380), false);
+          this._spawnShockwave(null, tc.x, tc.y, 'mythic', 188, this._ms(440), true);
+          this._spawnParticleBurst({
+            x: tc.x,
+            y: tc.y,
+            count: 28,
+            colors: ['#ff5a3c', '#ffca45', '#fff2b2', '#ffffff'],
+            minSpeed: 120,
+            maxSpeed: 310,
+            minSize: 4,
+            maxSize: 9,
+            duration: this._ms(430),
+            shape: 'mixed'
+          });
+          this._applyTargetRecoil(tgtEl, nx, ny, 16, isHq);
+          this._triggerScreenShake('heavy', this._ms(280));
+          this._playImpactSfx('titan', true, isLethal);
+
+          if (!isLethal) {
+            this._spawnCombatTag(tc.x, tc.y - 30, '💥 重击!', 'crimson');
+          }
+          await wait(this._ms(80)); // Hit-stop
+
+          if (isLethal) {
+            await this._triggerLethalFinisher(tc);
+          }
+
+          if (preview && !preview.noRetaliation && preview.take > 0) {
+            this._spawnCanvasSlash(ac.x, ac.y, { style: 'counter', angle: attackAngle });
+            this._spawnImpactRing(ac.x, ac.y, 'melee');
+            this._spawnParticleBurst({
+              x: ac.x,
+              y: ac.y,
+              count: 10,
+              colors: ['#ffca45', '#ffffff'],
+              minSpeed: 80,
+              maxSpeed: 180,
+              duration: this._ms(280),
+              shape: 'spark'
+            });
+          }
+
+          atkEl.style.transition = `transform ${this._ms(190)}ms ease-out`;
+          atkEl.style.transform = '';
+          await wait(this._ms(165));
+        } else {
+          // Branch E — Beast (Tactile Pullback Crouch + Blazing Feral Claw Rush)
+          atkEl.style.transition = `transform ${this._ms(85)}ms ease-out`;
+          atkEl.style.transform = `translate3d(${(-dx * 0.08).toFixed(1)}px, ${(-dy * 0.08).toFixed(1)}px, 0) scale(0.95)`;
+          await wait(this._ms(85));
+
+          atkEl.style.transition = `transform ${this._ms(115)}ms cubic-bezier(0.2, 0.92, 0.28, 1)`;
+          atkEl.style.transform = `translate3d(${(dx * 0.56).toFixed(1)}px, ${(dy * 0.56).toFixed(1)}px, 0) scale(1.13)`;
+          await wait(this._ms(115));
+
+          this._spawnCanvasSlash(tc.x, tc.y, { style: 'claw', angle: attackAngle });
+          this._spawnImpactRing(tc.x, tc.y, 'melee');
+          this._spawnFlash(tc.x, tc.y, 82, '#ff7854', this._ms(220), 0.68);
+          this._spawnParticleBurst({
+            x: tc.x,
+            y: tc.y,
+            count: 18,
+            colors: ['#ff7854', '#ffca45', '#ffffff'],
+            minSpeed: 100,
+            maxSpeed: 245,
+            duration: this._ms(360),
+            shape: 'spark'
+          });
+          this._applyTargetRecoil(tgtEl, nx, ny, isHeavyHit ? 13 : 9, isHq);
+          if (isHeavyHit) {
+            this._triggerScreenShake('medium', this._ms(200));
+          }
+          this._playImpactSfx('beast', deal >= 4, isLethal);
+
+          if (deal >= 4 && !isLethal) {
+            this._spawnCombatTag(tc.x, tc.y - 26, '💥 重击!', 'gold');
+          }
+          await wait(this._ms(60)); // Hit-stop
+
+          if (isLethal) {
+            await this._triggerLethalFinisher(tc);
+          }
+
+          if (preview && !preview.noRetaliation && preview.take > 0) {
+            this._spawnCanvasSlash(ac.x, ac.y, { style: 'counter', angle: attackAngle });
+            this._spawnImpactRing(ac.x, ac.y, 'melee');
+            this._spawnParticleBurst({
+              x: ac.x,
+              y: ac.y,
+              count: 10,
+              colors: ['#ffca45', '#fff2b2', '#ffffff'],
+              minSpeed: 80,
+              maxSpeed: 175,
+              duration: this._ms(260),
+              shape: 'spark'
+            });
+          }
+
+          atkEl.style.transition = `transform ${this._ms(165)}ms ease-out`;
+          atkEl.style.transform = '';
+          await wait(this._ms(145));
+        }
+      } finally {
+        atkEl.classList.remove('anim-attacking', 'shake-hit');
+        atkEl.style.transition = '';
+        atkEl.style.transform = '';
+        tgtEl.classList.remove('anim-attacking', 'shake-hit', 'hq-hit-flash');
+        tgtEl.style.transition = '';
         tgtEl.style.transform = '';
-        await wait(240);
-        tgtEl.classList.remove('anim-attacking');
-        if (preview.attackerDies) {
-          atkEl.classList.remove('anim-attacking');
-          return;
-        }
       }
-
-      if (attacker.unitClass === 'artillery') {
-        atkEl.style.transition = 'transform 0.14s ease-out';
-        atkEl.style.transform = `translate(${-dx * 0.06}px, ${-dy * 0.06}px) scale(1.05)`;
-        await this._spawnProjectile(ac.x, ac.y, tc.x, tc.y, 'artillery');
-        this._spawnImpactRing(tc.x, tc.y, 'artillery');
-        this._spawnParticleBurst({
-          x: tc.x,
-          y: tc.y,
-          count: 16,
-          colors: ['#ff8e42', '#ffca45', '#ffffff'],
-          minSpeed: 100,
-          maxSpeed: 240,
-          duration: 420,
-          shape: 'spark'
-        });
-        tgtEl.classList.add('shake-hit');
-        atkEl.style.transform = '';
-        await wait(140);
-      } else if (attacker.unitClass === 'aerial') {
-        atkEl.style.transition = 'transform 0.22s cubic-bezier(0.18, 0.88, 0.28, 1)';
-        atkEl.style.transform = `translate(${dx * 0.48}px, ${dy * 0.48}px) scale(1.1)`;
-        await this._spawnProjectile(ac.x, ac.y, tc.x, tc.y, 'aerial');
-        this._spawnSlash(tc.x, tc.y, '#62f0cc');
-        this._spawnImpactRing(tc.x, tc.y, 'aerial');
-        this._spawnParticleBurst({
-          x: tc.x,
-          y: tc.y,
-          count: 12,
-          colors: ['#62f0cc', '#9ce8ff', '#ffffff'],
-          minSpeed: 90,
-          maxSpeed: 215,
-          duration: 380,
-          shape: 'spark'
-        });
-        tgtEl.classList.add('shake-hit');
-        await wait(120);
-        atkEl.style.transition = 'transform 0.22s ease-out';
-        atkEl.style.transform = '';
-        await wait(160);
-      } else {
-        atkEl.style.transition = 'transform 0.2s cubic-bezier(0.22, 0.9, 0.28, 1)';
-        atkEl.style.transform = `translate(${dx * 0.52}px, ${dy * 0.52}px) scale(1.12)`;
-        await wait(200);
-        this._spawnSlash(tc.x, tc.y, '#ff7854');
-        this._spawnImpactRing(tc.x, tc.y, 'melee');
-        this._spawnParticleBurst({
-          x: tc.x,
-          y: tc.y,
-          count: 14,
-          colors: ['#ff7854', '#ffca45', '#ffffff'],
-          minSpeed: 95,
-          maxSpeed: 230,
-          duration: 380,
-          shape: 'spark'
-        });
-        tgtEl.classList.add('shake-hit');
-        if (preview && !preview.noRetaliation && preview.take > 0) {
-          this._spawnImpactRing(ac.x, ac.y, 'melee');
-        }
-        await wait(110);
-        atkEl.style.transition = 'transform 0.2s ease-out';
-        atkEl.style.transform = '';
-        await wait(160);
-      }
-
-      atkEl.classList.remove('anim-attacking');
-      tgtEl.classList.remove('shake-hit');
     }
 
-    async _spawnProjectile(x1, y1, x2, y2, kind) {
-      if (!this.fxLayer) return;
-      const orb = document.createElement('div');
-      orb.className = `fx-projectile kind-${kind}`;
-      orb.style.left = x1 + 'px';
-      orb.style.top = y1 + 'px';
-      this.fxLayer.appendChild(orb);
-
-      const duration = kind === 'artillery' ? 300 : 210;
-      const midX = (x1 + x2) / 2;
-      const arcLift = kind === 'artillery' ? -70 : -24;
-      const midY = (y1 + y2) / 2 + arcLift;
-
-      const start = NOW();
-      await new Promise((resolve) => {
-        const step = (now) => {
-          const t = Math.min(1, (now - start) / duration);
-          const u = 1 - t;
-          const x = u * u * x1 + 2 * u * t * midX + t * t * x2;
-          const y = u * u * y1 + 2 * u * t * midY + t * t * y2;
-          orb.style.left = x + 'px';
-          orb.style.top = y + 'px';
-          if (t < 1) RAF(step);
-          else resolve();
-        };
-        RAF(step);
-      });
-
-      orb.remove();
+    _spawnProjectile(x1, y1, x2, y2, kind) {
+      return this._spawnCanvasProjectile(x1, y1, x2, y2, kind);
     }
 
     _spawnImpactRing(x, y, kind = 'melee') {
       const variant = kind === 'ambush' ? 'epic' : kind === 'aerial' ? 'mythic-prism' : kind === 'order' ? 'rare' : 'gold';
-      this._spawnShockwave(null, x, y, variant, kind === 'artillery' ? 140 : 108, 360, false);
+      this._spawnShockwave(null, x, y, variant, kind === 'artillery' ? 140 : 108, this._ms(360), false);
     }
 
     _spawnSlash(x, y, color = '#ff7854') {
-      if (!this.fxLayer) return;
-      const slash = document.createElement('div');
-      slash.className = 'fx-slash';
-      slash.style.left = x + 'px';
-      slash.style.top = y + 'px';
-      slash.style.setProperty('--slash-color', color);
-      this.fxLayer.appendChild(slash);
-      setTimeout(() => slash.remove(), 360);
+      this._spawnCanvasSlash(x, y, { style: 'heavy', color });
+    }
+
+    // ==================== TACTILE DEPLOY SLAM & FRONTLINE ADVANCE RUSH ====================
+    playDeployImpact(unitUid, faction = 'kunlun', rarity = 'common') {
+      if (typeof document === 'undefined' || !unitUid) return;
+      if (!this.ctx) this.mount();
+
+      const el = document.querySelector(`.unit-tile[data-unit-uid="${unitUid}"]`);
+      if (!el) return;
+
+      el.classList.remove('unit-just-deployed');
+      void el.offsetWidth;
+      el.classList.add('unit-just-deployed');
+      setTimeout(() => {
+        if (el.isConnected) el.classList.remove('unit-just-deployed');
+      }, 380);
+
+      if (!this.ctx) return;
+      const center = getElCenter(el);
+      if (!center) return;
+
+      const pal = FACTION_SHATTER_PALETTE[faction] || FACTION_SHATTER_PALETTE.default;
+      const factionData = SHF.FACTIONS && SHF.FACTIONS[faction];
+      const primary = (factionData && factionData.color) || pal.primary;
+      const feetY = center.rect.bottom - 8;
+      const variant = rarity === 'mythic' ? 'mythic' : rarity === 'legendary' ? 'legendary' : 'gold';
+
+      this._spawnShockwave(null, center.x, feetY, variant, Math.max(72, center.rect.width * 0.95), 340, false);
+      if (variant === 'gold' && this._shockwaves.length > 0) {
+        const ring = this._shockwaves[this._shockwaves.length - 1];
+        ring.color = primary;
+        ring.secondaryColor = pal.accent;
+      }
+
+      this._spawnParticleBurst({
+        x: center.x,
+        y: feetY,
+        count: 10,
+        colors: [primary, pal.accent, '#fff2d0'],
+        minSpeed: 50,
+        maxSpeed: 145,
+        minSize: 2.5,
+        maxSize: 5.5,
+        duration: 360,
+        shape: 'spark',
+        gravity: 75,
+        drag: 0.9
+      });
+    }
+
+    playAdvanceRush(unitUid, owner = 'player') {
+      if (typeof document === 'undefined' || !unitUid) return;
+      if (!this.ctx) this.mount();
+
+      const el = document.querySelector(`.unit-tile[data-unit-uid="${unitUid}"]`);
+      if (!el) return;
+
+      el.classList.remove('unit-just-advanced');
+      void el.offsetWidth;
+      el.classList.add('unit-just-advanced');
+      setTimeout(() => {
+        if (el.isConnected) el.classList.remove('unit-just-advanced');
+      }, 360);
+
+      if (!this.ctx) return;
+      const center = getElCenter(el);
+      if (!center) return;
+
+      const isEnemy = owner === 'enemy';
+      const primary = isEnemy ? '#ff5a3c' : '#62f0cc';
+      const accent = isEnemy ? '#ff9c7a' : '#b8fff0';
+
+      this._spawnFlash(center.x, center.y, 48, primary, 220, 0.44);
+      this._spawnCanvasSlash(center.x, center.y, {
+        style: 'chevron',
+        angle: isEnemy ? Math.PI : 0,
+        color: primary,
+        secondaryColor: accent,
+        duration: 260
+      });
+
+      this._spawnParticleBurst({
+        x: center.x,
+        y: isEnemy ? center.rect.top + 8 : center.rect.bottom - 8,
+        count: 12,
+        colors: [primary, accent, '#ffffff'],
+        minSpeed: 65,
+        maxSpeed: 165,
+        minSize: 2.5,
+        maxSize: 5,
+        duration: 340,
+        shape: 'spark',
+        gravity: isEnemy ? -85 : 85,
+        drag: 0.91
+      });
     }
 
     // ==================== SCREEN SHAKE (#stage ONLY — ZERO #ambient-canvas REPAINT) ====================

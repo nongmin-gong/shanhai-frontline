@@ -567,6 +567,9 @@
         speedBtn.onclick = () => {
           SHF.sound.playUiClick();
           this.battleSpeed = this.battleSpeed === 1 ? 2 : 1;
+          if (SHF.fx && SHF.fx.setSpeedScale) {
+            SHF.fx.setSpeedScale(this.battleSpeed === 2 ? 0.56 : 1);
+          }
           this.showToast(`⚡ 已切换至 ${this.battleSpeed}x 战斗推演速度`);
           this.render();
         };
@@ -694,6 +697,7 @@
         const isDisabled = role === 'ally' && this.selectedMain === f.id;
         return `
           <div class="faction-card ${isSelected ? 'selected' : ''} ${isDisabled ? 'disabled' : ''}"
+               style="--faction-accent:${f.color}"
                data-role="${role}" data-fid="${f.id}">
             <div class="faction-art-wrap">
               ${SHF.renderArtSVG(f.artId, f.id, 'legendary')}
@@ -1350,16 +1354,18 @@
       this.stage.innerHTML = `
         <div class="hub-screen">
           ${this._renderHubNavHtml('vault')}
-          ${milestoneHtml}
 
-          <div class="vault-loadout-bar">
-            <div>
-              <strong style="font-family:var(--font-display);font-size:15px;color:var(--gold)">🎒 战前王牌秘匣（${loadout.length}/${limit} 槽位）</strong>
-              <div style="font-size:12px;color:var(--text-muted);margin-top:2px">
-                装入秘匣的卡牌将<strong>直接加入你的下一次远征初始牌库</strong>！升级神格【王牌秘匣】最多可解锁 3 槽。
+          <div class="vault-top-grid">
+            ${milestoneHtml}
+            <div class="vault-loadout-bar">
+              <div>
+                <strong style="font-family:var(--font-display);font-size:14px;color:var(--gold)">🎒 战前王牌秘匣（${loadout.length}/${limit} 槽）</strong>
+                <div class="vault-loadout-sub">
+                  装入的牌会直接带进下一次远征开局（升级神格最多 3 槽）
+                </div>
               </div>
+              <div class="loadout-chips">${loadoutChipsHtml}</div>
             </div>
-            <div class="loadout-chips">${loadoutChipsHtml}</div>
           </div>
 
           <div class="filter-bar">
@@ -1402,10 +1408,10 @@
                       <span style="color:${rMeta.color};font-weight:700">${rMeta.name} · ${starsTxt}</span>
                       ${
                         prog.owned && prog.star < 5
-                          ? `<span style="font-size:10.5px;color:var(--text-muted)">碎片 ${prog.shards}/${prog.nextShards}（下阶：${SHF.Progression.STAR_BONUS_DESC[prog.star + 1].slice(0, 12)}…）</span>`
+                          ? `<span style="font-size:10.5px;color:var(--text-muted)">碎片 ${prog.shards}/${prog.nextShards}</span>`
                           : prog.owned
-                          ? `<span style="font-size:10.5px;color:#ffe078">太初圆满 · 全属性满阶!</span>`
-                          : `<span style="font-size:10.5px;color:var(--text-muted)">可抽卡或用星辉尘合成</span>`
+                          ? `<span style="font-size:10.5px;color:#ffe078">★ 满阶圆满</span>`
+                          : `<span style="font-size:10.5px;color:var(--text-muted)">未解锁 · 可合成</span>`
                       }
                       <div class="vault-actions">
                         ${
@@ -1521,6 +1527,7 @@
       const p = SHF.Progression.getProfile();
       const talents = Object.values(SHF.Progression.TALENT_DEFS);
       const quests = SHF.Progression.getQuests();
+      const claimableQuests = quests.filter((q) => q.claimable);
 
       this.stage.innerHTML = `
         <div class="hub-screen">
@@ -1529,26 +1536,32 @@
           <div class="talents-quests-grid">
             <section class="setup-panel">
               <div class="setup-panel-title">
-                <span>⚡ 祭坛神格永久养成</span>
-                <small>消耗 🔮 灵韵（当前 ${p.essence}），永久强化每轮远征基础实力</small>
+                <span>⚡ 祭坛神格养成</span>
+                <small>持有 🔮 ${p.essence} 灵韵 · 永久生效</small>
               </div>
-              <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;flex-direction:column;gap:8px">
                 ${talents
                   .map((t) => {
                     const lv = p.talents[t.id] || 0;
                     const maxed = lv >= t.maxLv;
                     const cost = SHF.Progression.getTalentCost(t.id);
+                    const pipsHtml = Array.from(
+                      { length: t.maxLv },
+                      (_, idx) => `<span class="talent-pip ${idx < lv ? 'filled' : ''}"></span>`
+                    ).join('');
                     return `
-                      <div class="talent-card-item">
-                        <div>
-                          <div style="font-family:var(--font-display);font-size:15px;color:var(--gold);font-weight:700">
-                            ${t.name} <span style="font-size:12px;color:#7ef2d4">Lv.${lv} / ${t.maxLv}</span>
+                      <div class="talent-card-item ${maxed ? 'maxed' : ''}">
+                        <div style="flex:1;min-width:0">
+                          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                            <span style="font-family:var(--font-display);font-size:14.5px;color:var(--gold);font-weight:700">${t.name}</span>
+                            <div class="talent-pips" title="等级 ${lv}/${t.maxLv}">${pipsHtml}</div>
+                            <span style="font-size:11px;color:#7ef2d4;font-weight:700">${lv}/${t.maxLv}</span>
                           </div>
-                          <div style="font-size:12px;color:#cfc8b8;margin-top:3px">${t.desc}</div>
+                          <div style="font-size:11.5px;color:#cfc8b8;margin-top:3px">${t.desc}</div>
                         </div>
                         <button class="btn btn-sm ${!maxed && p.essence >= cost ? 'btn-primary' : ''}"
                                 data-up-talent="${t.id}" ${maxed || p.essence < cost ? 'disabled' : ''}>
-                          ${maxed ? '已满级' : `🔮 ${cost} 升级`}
+                          ${maxed ? '满级' : `🔮 ${cost}`}
                         </button>
                       </div>
                     `;
@@ -1560,27 +1573,36 @@
             <section class="setup-panel">
               <div class="setup-panel-title">
                 <span>📜 远征里程碑悬赏</span>
-                <small>完成目标领取海量 🎫 祈愿符、🔮 灵韵与 ✨ 星辉尘</small>
+                ${
+                  claimableQuests.length >= 2
+                    ? `<button class="btn btn-sm btn-primary" id="btn-claim-all-quests">🎁 一键全领 (${claimableQuests.length})</button>`
+                    : `<small>完成领 🎫 祈愿符 / 🔮 灵韵 / ✨ 尘</small>`
+                }
               </div>
-              <div style="display:flex;flex-direction:column;gap:10px">
+              <div style="display:flex;flex-direction:column;gap:8px">
                 ${quests
-                  .map((q) => `
-                    <div class="quest-card-item ${q.claimable ? 'claimable' : ''} ${q.claimed ? 'claimed' : ''}">
-                      <div>
-                        <div style="font-family:var(--font-display);font-size:14.5px;color:#fff4dc;font-weight:700">
-                          ${q.title} <span style="font-size:11.5px;color:var(--gold)">(${q.progress}/${q.target})</span>
+                  .map((q) => {
+                    const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
+                    return `
+                      <div class="quest-card-item ${q.claimable ? 'claimable' : ''} ${q.claimed ? 'claimed' : ''}">
+                        <div style="flex:1;min-width:0">
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+                            <span style="font-family:var(--font-display);font-size:14px;color:#fff4dc;font-weight:700">${q.title}</span>
+                            <span style="font-size:11px;color:var(--gold);font-family:var(--font-mono)">${q.progress}/${q.target}</span>
+                          </div>
+                          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${q.desc}</div>
+                          <div class="quest-progress-track"><div class="quest-progress-fill" style="width:${pct}%"></div></div>
+                          <div style="font-size:11px;color:#7ef2d4;margin-top:3px">
+                            ${q.rewards.talismans ? `🎫+${q.rewards.talismans} ` : ''}${q.rewards.essence ? `🔮+${q.rewards.essence} ` : ''}${q.rewards.dust ? `✨+${q.rewards.dust}` : ''}
+                          </div>
                         </div>
-                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${q.desc}</div>
-                        <div style="font-size:11.5px;color:#7ef2d4;margin-top:3px">
-                          奖励：${q.rewards.talismans ? `🎫+${q.rewards.talismans} ` : ''}${q.rewards.essence ? `🔮+${q.rewards.essence} ` : ''}${q.rewards.dust ? `✨+${q.rewards.dust}` : ''}
-                        </div>
+                        <button class="btn btn-sm ${q.claimable ? 'btn-primary' : ''}"
+                                data-claim-quest="${q.id}" ${!q.claimable ? 'disabled' : ''}>
+                          ${q.claimed ? '已领' : q.claimable ? '🎁 领取' : '进行中'}
+                        </button>
                       </div>
-                      <button class="btn btn-sm ${q.claimable ? 'btn-primary' : ''}"
-                              data-claim-quest="${q.id}" ${!q.claimable ? 'disabled' : ''}>
-                        ${q.claimed ? '已领取' : q.claimable ? '🎁 领取' : '进行中'}
-                      </button>
-                    </div>
-                  `)
+                    `;
+                  })
                   .join('')}
               </div>
             </section>
@@ -1589,6 +1611,30 @@
       `;
 
       this._bindHubNavEvents();
+
+      const claimAllBtn = document.getElementById('btn-claim-all-quests');
+      if (claimAllBtn) {
+        claimAllBtn.onclick = () => {
+          let tSum = 0;
+          let eSum = 0;
+          let dSum = 0;
+          let cnt = 0;
+          claimableQuests.forEach((q) => {
+            const res = SHF.Progression.claimQuest(q.id);
+            if (res.ok) {
+              cnt++;
+              tSum += res.rewards.talismans || 0;
+              eSum += res.rewards.essence || 0;
+              dSum += res.rewards.dust || 0;
+            }
+          });
+          if (cnt > 0) {
+            SHF.sound.playReveal('legendary');
+            this.showToast(`🎁 一键领取 ${cnt} 项悬赏：🎫+${tSum} 祈愿符 · 🔮+${eSum} 灵韵 · ✨+${dSum} 星辉尘！`);
+            this.render();
+          }
+        };
+      }
 
       this.stage.querySelectorAll('[data-up-talent]').forEach((btn) => {
         btn.onclick = () => {
@@ -1633,11 +1679,14 @@
               const isCurr = r.currentNodeId === node.id;
               let sub = '';
               if (node.encounterId && SHF.ENCOUNTERS[node.encounterId]) {
-                sub = SHF.ENCOUNTERS[node.encounterId].name;
+                const encInfo = SHF.ENCOUNTERS[node.encounterId];
+                const shortName = encInfo.name.split('·')[0].trim();
+                sub = node.type === 'boss' ? `${shortName} ♥${encInfo.hqHp + ((r.ascension || 0) * 3)}` : encInfo.name;
               }
               return `
                 <div class="map-node ${node.type} ${isAvail ? 'available' : ''} ${isVis ? 'visited' : ''} ${isCurr ? 'current' : ''}"
                      data-node-id="${node.id}">
+                  ${isCurr ? `<span class="map-node-pill curr">当前</span>` : isAvail ? `<span class="map-node-pill next">可选</span>` : ''}
                   <span class="map-node-icon">${meta.icon}</span>
                   <span class="map-node-label">${meta.label}</span>
                   ${sub ? `<span class="map-node-sub">${sub}</span>` : ''}
@@ -1732,10 +1781,12 @@
           node.nextIds.forEach((nid) => {
             const to = coords[nid];
             if (!to) return;
-            const isActive = (node.id === this.run.currentNodeId && available.has(nid)) || (visited.has(node.id) && visited.has(nid));
-            const color = isActive ? '#e4c173' : 'rgba(206, 169, 98, 0.25)';
-            const width = isActive ? 2.6 : 1.5;
-            const dash = isActive ? '' : 'stroke-dasharray="6 5"';
+            const isNextAvail = node.id === this.run.currentNodeId && available.has(nid);
+            const isActive = isNextAvail || (visited.has(node.id) && visited.has(nid));
+            const color = isNextAvail ? '#62f0cc' : isActive ? '#e4c173' : 'rgba(206, 169, 98, 0.22)';
+            const width = isNextAvail ? 3 : isActive ? 2.4 : 1.4;
+            const cls = isNextAvail ? 'class="map-edge-flow"' : '';
+            const dash = isNextAvail ? 'stroke-dasharray="7 5"' : isActive ? '' : 'stroke-dasharray="5 5"';
             const isHorizontal = Math.abs(to.x - from.x) >= Math.abs(to.y - from.y);
             let d;
             if (isHorizontal) {
@@ -1745,7 +1796,7 @@
               const my = (from.y + to.y) / 2;
               d = `M${from.x},${from.y} C${from.x},${my} ${to.x},${my} ${to.x},${to.y}`;
             }
-            paths += `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${dash}/>`;
+            paths += `<path ${cls} d="${d}" fill="none" stroke="${color}" stroke-width="${width}" ${dash}/>`;
           });
         });
       });
@@ -1797,16 +1848,27 @@
       this.mulliganMarked = new Set();
       this.mulliganDismissed = false;
       this._lastLethalNotified = false;
+      this._pendingDeployFx = [];
+      this._pendingAdvanceFx = [];
+      if (SHF.fx && SHF.fx.setSpeedScale) {
+        SHF.fx.setSpeedScale(this.battleSpeed === 2 ? 0.56 : 1);
+      }
       this.coachFlags = { deployed: false, advanced: false, attacked: false };
 
       this.combat = new SHF.CombatEngine(this.run, encounter, (evType, payload) => {
         if (evType === 'deploy') {
           SHF.sound.playDeploy();
+          if (payload.unit) {
+            this._pendingDeployFx.push({ uid: payload.unit.uid, faction: payload.unit.faction, rarity: payload.unit.rarity });
+          }
           if (payload.side === 'enemy' && payload.unit) {
             SHF.fx.pushCallout(`敌方部署 · ${payload.unit.name}`, `${payload.unit.atk}/${payload.unit.hp}（点击可查看敌方牌效果）`, 'enemy');
           }
         } else if (evType === 'advance') {
           SHF.sound.playAdvance();
+          if (payload.unit) {
+            this._pendingAdvanceFx.push({ uid: payload.unit.uid, owner: payload.unit.owner });
+          }
           if (payload.capturedNew) {
             SHF.fx.pushCallout(
               payload.unit.owner === 'player' ? '▲ 己方成功夺取中央界线！' : '⚠ 敌军抢占中央界线！',
@@ -1825,7 +1887,8 @@
         } else if (evType === 'mythicTrigger') {
           SHF.fx.playMythicTrigger(payload.unit, payload.detail || '');
         } else if (evType === 'unitDamaged' && payload.unit) {
-          this.spawnFloatPop(`.unit-tile[data-unit-uid="${payload.unit.uid}"]`, `-${payload.amount}`, 'dmg');
+          const popCls = payload.amount >= 4 ? 'dmg crit' : 'dmg';
+          this.spawnFloatPop(`.unit-tile[data-unit-uid="${payload.unit.uid}"]`, `-${payload.amount}${payload.amount >= 4 ? '!' : ''}`, popCls);
           if (payload.amount >= 4 && SHF.fx && SHF.fx.triggerScreenShake) SHF.fx.triggerScreenShake('sm');
         } else if (evType === 'unitDied' && payload.unit) {
           if (SHF.fx && typeof SHF.fx.playDeathShatter === 'function') {
@@ -1834,7 +1897,8 @@
           if (SHF.fx && SHF.fx.triggerScreenShake) SHF.fx.triggerScreenShake('sm');
         } else if (evType === 'hqDamaged') {
           const sel = payload.side === 'enemy' ? '#enemy-hq' : '#player-hq';
-          this.spawnFloatPop(sel, `-${payload.amount}`, 'dmg');
+          const popCls = payload.amount >= 4 ? 'dmg crit' : 'dmg';
+          this.spawnFloatPop(sel, `-${payload.amount}${payload.amount >= 4 ? '!' : ''}`, popCls);
           if (SHF.fx && SHF.fx.triggerScreenShake) SHF.fx.triggerScreenShake(payload.amount >= 4 ? 'lg' : 'md');
           if (SHF.ambient && payload.amount >= 3) SHF.ambient.pulseImpact('#ff5242');
         } else if (evType === 'combo' && payload.streak >= 2) {
@@ -2286,6 +2350,10 @@
         ? `<div class="lethal-badge" id="lethal-badge" title="当前场上就绪单位本回合可直接打出 ${lethalInfo.totalDamage} 点伤害击破敌方祭坛！">☠ 斩杀就绪 (${lethalInfo.totalDamage}伤)</div>`
         : '';
 
+      const enemyHpPct = Math.max(0, Math.min(100, Math.round((s.enemyHp / Math.max(1, s.enemyMaxHp)) * 100)));
+      const playerHpPct = Math.max(0, Math.min(100, Math.round((s.playerHp / Math.max(1, s.playerMaxHp)) * 100)));
+      const isBossBattle = c.encounter && c.encounter.tier === 'boss';
+
       this.stage.innerHTML = `
         <div class="battle-screen">
           <!-- DEDICATED LEFT HERO ALTAR COLUMN (Desktop & Landscape); lifts into full-width strips on Portrait -->
@@ -2295,13 +2363,19 @@
               ${enemyHqPreview}
               <div class="hq-art-bg">${SHF.renderArtSVG(s.enemyArtId, 'rlyeh')}</div>
               <div class="hq-content">
-                <div class="hq-title-row">
-                  <div style="min-width:0">
-                    <span class="hq-role-tag enemy">🎯 敌方祭坛</span>
-                    <div class="hq-name">${s.enemyName}</div>
-                    <div class="hq-sub">${s.enemyTitle}</div>
+                <div class="hq-head-wrap">
+                  <div class="hq-title-row">
+                    <div style="min-width:0">
+                      <span class="hq-role-tag enemy">🎯 敌方祭坛</span>
+                      <div class="hq-name">${s.enemyName}</div>
+                      <div class="hq-sub">${s.enemyTitle}</div>
+                    </div>
+                    <div class="hq-hp-badge" title="敌方老家生命：打到 0 即赢得本场战斗！">${s.enemyHp}</div>
                   </div>
-                  <div class="hq-hp-badge" title="敌方老家生命：打到 0 即赢得本场战斗！">${s.enemyHp}</div>
+                  <div class="hq-hp-bar" title="${isBossBattle ? '境主血量（过半 50% 刻度将触发二阶段狂暴！）' : `敌方生命 ${s.enemyHp}/${s.enemyMaxHp}`}">
+                    <div class="hq-hp-fill enemy" style="width:${enemyHpPct}%"></div>
+                    ${isBossBattle ? `<span class="boss-p2-notch ${s.bossPhase2Triggered ? 'triggered' : ''}" title="50% 二阶段狂暴线"></span>` : ''}
+                  </div>
                 </div>
                 <div class="hq-bottom-stack">
                   <div class="hq-meta-row">
@@ -2326,13 +2400,18 @@
             <div class="hq-card player-hq ${orderTargetHQ === 'player' ? 'targetable-ally' : ''}" id="player-hq">
               <div class="hq-art-bg">${SHF.renderArtSVG(s.mainFactionInfo.artId, s.mainFaction)}</div>
               <div class="hq-content">
-                <div class="hq-title-row">
-                  <div style="min-width:0">
-                    <span class="hq-role-tag player">🛡️ 我方祭坛</span>
-                    <div class="hq-name">${s.mainFactionInfo.hqName}</div>
-                    <div class="hq-sub">${s.mainFactionInfo.name}</div>
+                <div class="hq-head-wrap">
+                  <div class="hq-title-row">
+                    <div style="min-width:0">
+                      <span class="hq-role-tag player">🛡️ 我方祭坛</span>
+                      <div class="hq-name">${s.mainFactionInfo.hqName}</div>
+                      <div class="hq-sub">${s.mainFactionInfo.name}</div>
+                    </div>
+                    <div class="hq-hp-badge" title="我方老家生命：归零则失败">${s.playerHp}</div>
                   </div>
-                  <div class="hq-hp-badge" title="我方老家生命：归零则失败">${s.playerHp}</div>
+                  <div class="hq-hp-bar" title="我方生命 ${s.playerHp}/${s.playerMaxHp}">
+                    <div class="hq-hp-fill player" style="width:${playerHpPct}%"></div>
+                  </div>
                 </div>
                 <div class="hq-bottom-stack">
                   <div class="counters-row">${countersHtml || '<span class="hq-empty-counter">无暗置诡契</span>'}</div>
@@ -2446,6 +2525,7 @@
               <div>${inspBody}</div>
             </div>
 
+            <div class="log-section-head"><span>📜 实时战报</span><small>最新在前</small></div>
             <div class="log-box" id="combat-log">
               ${s.log.map((l) => `<div class="log-line ${l.tone}">${l.text}</div>`).join('')}
             </div>
@@ -2460,7 +2540,7 @@
               <strong>${s.playerDeck.length}</strong>
             </div>
 
-            <div class="hand-cards ${s.playerHand.length >= 7 ? 'crowded' : s.playerHand.length === 6 ? 'snug' : ''}">
+            <div class="hand-cards ${s.playerHand.length >= 7 ? 'crowded' : s.playerHand.length >= 5 ? 'snug' : ''}">
               ${s.playerHand.map((card, idx) => this._renderFullCard(card, { handIdx: idx })).join('')}
             </div>
 
@@ -2483,6 +2563,24 @@
       }
 
       this._bindBattleEvents();
+
+      // Fire tactile post-render Deploy Slam & Frontline Advance Rush effects!
+      if (this._pendingDeployFx && this._pendingDeployFx.length > 0) {
+        const list = this._pendingDeployFx.splice(0);
+        requestAnimationFrame(() => {
+          list.forEach((item) => {
+            if (SHF.fx && SHF.fx.playDeployImpact) SHF.fx.playDeployImpact(item.uid, item.faction, item.rarity);
+          });
+        });
+      }
+      if (this._pendingAdvanceFx && this._pendingAdvanceFx.length > 0) {
+        const list = this._pendingAdvanceFx.splice(0);
+        requestAnimationFrame(() => {
+          list.forEach((item) => {
+            if (SHF.fx && SHF.fx.playAdvanceRush) SHF.fx.playAdvanceRush(item.uid, item.owner);
+          });
+        });
+      }
     }
 
     _renderFullCard(card, opts = {}) {
@@ -2600,6 +2698,9 @@
 
       this.animating = true;
       const preview = c.previewCombat(attacker, target);
+      if (target.type === 'hq' && target.side === 'enemy' && preview.deal >= c.state.enemyHp) {
+        preview.isLethal = true;
+      }
       SHF.sound.playAttack(attacker.unitClass);
       await SHF.fx.playAttackSequence(attacker, target, preview);
 
@@ -3257,6 +3358,9 @@
           const attacker = this.combat.findUnit(plan.attackerUid);
           if (attacker) {
             const preview = this.combat.previewCombat(attacker, plan.target);
+            if (plan.target.type === 'hq' && plan.target.side === 'player' && preview.deal >= this.combat.state.playerHp) {
+              preview.isLethal = true;
+            }
             const targetName =
               plan.target.type === 'hq'
                 ? '你的祭坛'
