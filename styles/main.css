@@ -6554,7 +6554,10 @@ html, body {
   }
   .board-area { gap: 3px !important; }
   .lane-row { padding: 3px 5px !important; gap: 6px !important; }
-  .hq-card { width: 138px !important; padding: 3px 6px !important; }
+  .lane-row.enemy-support,
+  .lane-row.player-support { flex-direction: row !important; align-items: stretch !important; }
+  .hq-card { width: 138px !important; height: 100% !important; min-height: 0 !important; padding: 3px 6px !important; }
+  .hq-content { flex-direction: column !important; align-items: stretch !important; justify-content: space-between !important; }
   .hq-name { max-width: 96px !important; font-size: 11px !important; }
   .frontline-banner { width: 102px !important; }
 
@@ -6583,8 +6586,9 @@ html, body {
   }
   .tactical-sidebar .inspector-box { display: none !important; }
   .tactical-sidebar .kredits-box { padding: 5px 6px !important; gap: 3px !important; }
-  .tactical-sidebar .kredits-label { font-size: 9.5px !important; }
-  .tactical-sidebar .kredits-val { font-size: 15px !important; }
+  .tactical-sidebar .kredits-header { align-items: center !important; gap: 4px; flex-wrap: nowrap; }
+  .tactical-sidebar .kredits-label { font-size: 10px !important; white-space: nowrap; }
+  .tactical-sidebar .kredits-val { font-size: 14px !important; white-space: nowrap; flex-shrink: 0; }
   .tactical-sidebar .k-orb { width: 8px !important; height: 8px !important; }
   .tactical-sidebar .altar-skill-btn { padding: 5px 6px !important; gap: 4px !important; }
   .tactical-sidebar .altar-skill-name { font-size: 10.5px !important; }
@@ -6645,4 +6649,408 @@ html, body {
     height: 90px !important;
     transform: translateY(-2px) scale(1.03) !important;
   }
+}
+
+/* ==================== 8. SYMMETRIC 3-COLUMN WAR-TABLE (DEDICATED HERO ALTAR COLUMN + CENTERED LANES) ==================== */
+
+/* Base Desktop (>= 901px & landscape tablets): Left Altar Column | Center 3-Lane Board + Hand | Right Tactical Rail */
+.battle-screen {
+  grid-template-columns: 184px 1fr 236px;
+  grid-template-rows: 1fr 184px;
+  gap: 8px;
+}
+
+.altar-column {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+}
+
+.altar-column .hq-card {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+}
+
+.altar-column .hq-art-bg {
+  opacity: 0.68;
+}
+
+.altar-column .hq-art-bg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(8, 10, 18, 0.78) 0%,
+    rgba(8, 10, 18, 0.16) 38%,
+    rgba(8, 10, 18, 0.24) 60%,
+    rgba(8, 10, 18, 0.9) 100%
+  );
+  pointer-events: none;
+}
+
+.hq-bottom-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hq-empty-counter {
+  font-size: 10px;
+  color: rgba(164, 174, 192, 0.76);
+}
+
+.altar-column .hq-passive-pill {
+  max-width: 100%;
+  width: 100%;
+}
+
+.altar-column .frontline-banner {
+  width: 100%;
+  height: auto;
+  flex: 0 0 auto;
+  padding: 8px 8px;
+  border-radius: 9px;
+  gap: 3px;
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.16s ease;
+}
+
+.altar-column .frontline-banner.can-advance-here {
+  border-style: solid;
+  border-color: var(--jade);
+  background: rgba(20, 68, 56, 0.72);
+  cursor: pointer;
+}
+
+.board-area {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.hand-tray {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.tactical-sidebar {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+/* Pure Center Lanes: Subtle corner lane label + centered symmetric unit formation! */
+.lane-corner-tag {
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: rgba(214, 196, 152, 0.45);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.lane-row.enemy-support .lane-corner-tag { color: rgba(240, 128, 114, 0.56); }
+.lane-row.frontline.owner-player .lane-corner-tag { color: rgba(98, 240, 204, 0.75); }
+.lane-row.frontline.owner-enemy .lane-corner-tag { color: rgba(255, 116, 100, 0.78); }
+.lane-row.player-support .lane-corner-tag { color: rgba(98, 240, 204, 0.55); }
+
+.lane-row .slots-row {
+  width: 100%;
+  justify-content: safe center;
+}
+
+.lane-row .empty-slot-hint {
+  margin-left: 0;
+  text-align: center;
+}
+
+/* ---------- Portrait (<= 900px portrait): Lift Altars into Full-Width Commander Strips via display: contents ---------- */
+@media (max-width: 900px) and (orientation: portrait) {
+  .battle-screen {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+  }
+
+  .altar-column {
+    display: contents !important;
+  }
+
+  #enemy-hq {
+    order: 1;
+  }
+
+  #frontline-banner {
+    order: 2;
+    width: 100% !important;
+    height: auto !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    align-items: center !important;
+    padding: 2px 9px !important;
+    border-style: solid !important;
+    border-radius: 6px !important;
+    text-align: left !important;
+  }
+
+  #board-area {
+    order: 3;
+    flex: 1 1 0% !important;
+    min-height: 0 !important;
+  }
+
+  #player-hq {
+    order: 4;
+  }
+
+  .mobile-hint-bar {
+    order: 5;
+  }
+
+  .mobile-action-bar {
+    order: 6;
+  }
+
+  #hand-tray {
+    order: 7;
+  }
+
+  .altar-column .hq-card {
+    flex: 0 0 34px !important;
+    width: 100% !important;
+    height: 34px !important;
+    min-height: 34px !important;
+    max-height: 36px !important;
+    padding: 3px 8px !important;
+    border-radius: 7px !important;
+  }
+
+  .altar-column .hq-content {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+  }
+
+  .altar-column .hq-bottom-stack {
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 6px !important;
+    flex: 1;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+
+  .altar-column .hq-empty-counter { display: none; }
+  .altar-column .hq-passive-pill { width: auto; max-width: 102px; flex-shrink: 0; }
+  .lane-corner-tag { font-size: 9px; top: 3px; left: 6px; }
+  .lane-row .slots-row { justify-content: safe center; }
+  .lane-row.enemy-support,
+  .lane-row.player-support,
+  .lane-row.frontline {
+    flex-direction: row !important;
+    align-items: center !important;
+    padding: 4px 6px !important;
+  }
+}
+
+/* ---------- Mobile Landscape (844x390, 740x340, <= 540px height): Symmetric 3-Column Native War-Table! ---------- */
+@media (max-height: 540px) and (orientation: landscape) {
+  .battle-screen {
+    display: grid !important;
+    grid-template-columns: 124px 1fr 104px !important;
+    grid-template-rows: 1fr 96px !important;
+    gap: 4px !important;
+    padding: 3px max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)) !important;
+  }
+
+  /* Left Dedicated Hero Altar Column (124px × 353px -> spacious ~148px portrait Altars!) */
+  .altar-column {
+    display: flex !important;
+    grid-column: 1 !important;
+    grid-row: 1 / span 2 !important;
+    flex-direction: column !important;
+    gap: 4px !important;
+  }
+
+  .altar-column .hq-card {
+    width: 100% !important;
+    flex: 1 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 5px 6px !important;
+    border-radius: 8px !important;
+  }
+
+  .altar-column .hq-content {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: space-between !important;
+    gap: 3px !important;
+  }
+
+  .altar-column .hq-bottom-stack {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 3px !important;
+  }
+
+  .altar-column .hq-name {
+    max-width: 82px !important;
+    font-size: 11px !important;
+    line-height: 1.15;
+  }
+
+  .altar-column .hq-hp-badge {
+    min-width: 24px !important;
+    height: 21px !important;
+    font-size: 12px !important;
+  }
+
+  /* In the tall 148px portrait Altar card, BOTH Enemy Intent AND Boss Passive fit cleanly with breathing room! */
+  .altar-column .enemy-hq .hq-passive-pill {
+    display: block !important;
+    max-width: 100% !important;
+    font-size: 9px !important;
+    padding: 1px 4px !important;
+  }
+
+  .altar-column .enemy-intent-chip {
+    width: 100% !important;
+    justify-content: center;
+    font-size: 8.5px !important;
+    padding: 2px 4px !important;
+    white-space: normal !important;
+    text-align: center;
+    line-height: 1.2 !important;
+  }
+
+  .altar-column .player-hq .counters-row {
+    display: flex !important;
+    gap: 3px;
+  }
+
+  .altar-column .player-hq .hq-passive-pill {
+    max-width: 100% !important;
+    font-size: 9px !important;
+    padding: 1px 4px !important;
+  }
+
+  .altar-column .frontline-banner {
+    width: 100% !important;
+    height: auto !important;
+    flex: 0 0 auto !important;
+    padding: 4px 5px !important;
+    border-radius: 7px !important;
+    gap: 1px !important;
+  }
+
+  .altar-column .frontline-status {
+    font-size: 10.5px !important;
+    letter-spacing: 0.5px !important;
+  }
+
+  .altar-column .frontline-desc {
+    display: none !important;
+  }
+
+  .altar-column .lethal-badge {
+    top: -7px !important;
+    left: 50% !important;
+    right: auto !important;
+    font-size: 8.5px !important;
+    padding: 1px 6px !important;
+  }
+
+  /* Center Pure 3-Lane Board (~590px wide, centered symmetric unit tokens!) */
+  .board-area {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    gap: 3px !important;
+  }
+
+  .lane-row {
+    padding: 3px 6px !important;
+    gap: 0 !important;
+  }
+
+  .lane-corner-tag {
+    top: 3px;
+    left: 6px;
+    font-size: 8.5px;
+  }
+
+  .lane-row .slots-row {
+    justify-content: safe center !important;
+    gap: 7px !important;
+  }
+
+  .unit-tile {
+    width: 72px !important;
+    min-width: 68px !important;
+    flex: 0 0 72px !important;
+    height: 100% !important;
+    max-height: 82px !important;
+  }
+
+  /* Center Hand Tray aligned flush with Center Board */
+  .hand-tray {
+    grid-column: 2 !important;
+    grid-row: 2 !important;
+    height: 96px !important;
+    padding: 3px 5px !important;
+    gap: 5px !important;
+  }
+
+  .hand-tray .pile-badge {
+    width: 36px !important;
+    height: 58px !important;
+    font-size: 8.5px !important;
+  }
+
+  .hand-cards .full-card,
+  .hand-cards.snug .full-card,
+  .hand-cards.crowded .full-card {
+    width: 74px !important;
+    height: 88px !important;
+  }
+
+  .hand-cards .card-art-frame { height: 42px !important; }
+  .hand-cards .full-card.selected { height: 88px !important; }
+
+  /* Right Action Rail (104px sleek thumb controls) */
+  .tactical-sidebar {
+    grid-column: 3 !important;
+    grid-row: 1 / span 2 !important;
+    width: 104px !important;
+    padding: 5px !important;
+    gap: 4px !important;
+  }
+
+  .tactical-sidebar .kredits-label { font-size: 9px !important; }
+  .tactical-sidebar .kredits-val { font-size: 13.5px !important; }
+  .tactical-sidebar .altar-skill-name { font-size: 10px !important; }
+  .tactical-sidebar .end-turn-btn { font-size: 12.5px !important; }
+  .tactical-sidebar .sidebar-log-btn { font-size: 10.5px !important; padding: 4px 4px !important; }
+
+  /* Compact Resonance Strip inside Center Board */
+  .resonance-strip {
+    padding: 1px 6px !important;
+    justify-content: center;
+  }
+
+  /* Also tighten Vault & Talents spacing on Mobile Landscape */
+  .milestone-bar { padding: 6px 10px !important; gap: 4px !important; }
+  .vault-loadout-bar { padding: 6px 10px !important; gap: 6px !important; }
+  .filter-bar { gap: 4px !important; }
 }

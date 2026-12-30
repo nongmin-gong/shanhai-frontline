@@ -2288,27 +2288,24 @@
 
       this.stage.innerHTML = `
         <div class="battle-screen">
-          <!-- THREE-ZONE KARDS BATTLEFIELD -->
-          <div class="board-area" id="board-area">
-            ${coachHtml}
-            ${resonanceHtml}
-            <!-- ROW 1: ENEMY SUPPORT LINE -->
-            <div class="lane-row enemy-support" id="enemy-support-row">
-              <div class="hq-card enemy-hq ${attackTargetEnemyHQ || orderTargetHQ === 'enemy' ? 'targetable' : ''}" id="enemy-hq">
-                ${lethalBadgeHtml}
-                ${enemyHqPreview}
-                <div class="hq-art-bg">${SHF.renderArtSVG(s.enemyArtId, 'rlyeh')}</div>
-                <div class="hq-content">
-                  <div class="hq-title-row">
-                    <div>
-                      <span class="hq-role-tag enemy">🎯 敌方老家<span class="desktop-only">·归零即胜</span></span>
-                      <div class="hq-name">${s.enemyName}</div>
-                      <div class="hq-sub">${s.enemyTitle}</div>
-                    </div>
-                    <div class="hq-hp-badge" title="敌方老家生命：打到 0 即赢得本场战斗！">${s.enemyHp}</div>
+          <!-- DEDICATED LEFT HERO ALTAR COLUMN (Desktop & Landscape); lifts into full-width strips on Portrait -->
+          <aside class="altar-column" id="altar-column">
+            <div class="hq-card enemy-hq ${attackTargetEnemyHQ || orderTargetHQ === 'enemy' ? 'targetable' : ''}" id="enemy-hq">
+              ${lethalBadgeHtml}
+              ${enemyHqPreview}
+              <div class="hq-art-bg">${SHF.renderArtSVG(s.enemyArtId, 'rlyeh')}</div>
+              <div class="hq-content">
+                <div class="hq-title-row">
+                  <div style="min-width:0">
+                    <span class="hq-role-tag enemy">🎯 敌方祭坛</span>
+                    <div class="hq-name">${s.enemyName}</div>
+                    <div class="hq-sub">${s.enemyTitle}</div>
                   </div>
+                  <div class="hq-hp-badge" title="敌方老家生命：打到 0 即赢得本场战斗！">${s.enemyHp}</div>
+                </div>
+                <div class="hq-bottom-stack">
                   <div class="hq-meta-row">
-                    <span>灵力 ${s.enemyKredits}/${s.enemyMaxKredits}</span>
+                    <span>灵 ${s.enemyKredits}/${s.enemyMaxKredits}</span>
                     <span>手牌 ${s.enemyHand.length}</span>
                   </div>
                   <div class="enemy-intent-chip ${enemyIntent.urgent ? 'urgent' : ''}" id="enemy-intent-chip" title="敌方首领天赋触发倒计时预告（点击查看首领详情）">
@@ -2319,6 +2316,41 @@
                   </div>
                 </div>
               </div>
+            </div>
+
+            <div class="frontline-banner owner-${s.frontlineOwner} ${canSelectedAdvance ? 'can-advance-here' : ''}" id="frontline-banner" title="${flDesc}">
+              <div class="frontline-status">${flLabel}</div>
+              <div class="frontline-desc">${flDesc}</div>
+            </div>
+
+            <div class="hq-card player-hq ${orderTargetHQ === 'player' ? 'targetable-ally' : ''}" id="player-hq">
+              <div class="hq-art-bg">${SHF.renderArtSVG(s.mainFactionInfo.artId, s.mainFaction)}</div>
+              <div class="hq-content">
+                <div class="hq-title-row">
+                  <div style="min-width:0">
+                    <span class="hq-role-tag player">🛡️ 我方祭坛</span>
+                    <div class="hq-name">${s.mainFactionInfo.hqName}</div>
+                    <div class="hq-sub">${s.mainFactionInfo.name}</div>
+                  </div>
+                  <div class="hq-hp-badge" title="我方老家生命：归零则失败">${s.playerHp}</div>
+                </div>
+                <div class="hq-bottom-stack">
+                  <div class="counters-row">${countersHtml || '<span class="hq-empty-counter">无暗置诡契</span>'}</div>
+                  <div class="hq-passive-pill" id="player-passive-pill" title="${s.mainFactionInfo.passiveName}：${s.mainFactionInfo.passiveDesc}">
+                    ✦ ${s.mainFactionInfo.passiveName}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <!-- CENTER PURE THREE-LANE KARDS BATTLEFIELD -->
+          <div class="board-area" id="board-area">
+            ${coachHtml}
+            ${resonanceHtml}
+            <!-- ROW 1: ENEMY SUPPORT LINE -->
+            <div class="lane-row enemy-support" id="enemy-support-row">
+              <span class="lane-corner-tag">敌方后阵</span>
               <div class="slots-row">
                 ${s.enemySupport.map(renderUnitTile).join('')}
                 ${s.enemySupport.length === 0 ? `<span class="empty-slot-hint">敌方后阵空虚</span>` : ''}
@@ -2327,10 +2359,7 @@
 
             <!-- ROW 2: THE CONTESTED FRONTLINE -->
             <div class="lane-row frontline owner-${s.frontlineOwner} ${canSelectedAdvance ? 'can-advance-here' : ''}" id="frontline-row">
-              <div class="frontline-banner owner-${s.frontlineOwner}">
-                <div class="frontline-status">${flLabel}</div>
-                <div class="frontline-desc">${flDesc}</div>
-              </div>
+              <span class="lane-corner-tag">${flLabel}</span>
               <div class="slots-row">
                 ${s.frontline.map(renderUnitTile).join('')}
                 ${
@@ -2348,23 +2377,7 @@
 
             <!-- ROW 3: PLAYER SUPPORT LINE -->
             <div class="lane-row player-support ${canDeployUnit ? 'can-deploy-here' : ''}" id="player-support-row">
-              <div class="hq-card player-hq ${orderTargetHQ === 'player' ? 'targetable-ally' : ''}" id="player-hq">
-                <div class="hq-art-bg">${SHF.renderArtSVG(s.mainFactionInfo.artId, s.mainFaction)}</div>
-                <div class="hq-content">
-                  <div class="hq-title-row">
-                    <div>
-                      <span class="hq-role-tag player">🛡️ 我方老家</span>
-                      <div class="hq-name">${s.mainFactionInfo.hqName}</div>
-                      <div class="hq-sub">${s.mainFactionInfo.name}</div>
-                    </div>
-                    <div class="hq-hp-badge" title="我方老家生命：归零则失败">${s.playerHp}</div>
-                  </div>
-                  <div class="counters-row">${countersHtml || '<span style="font-size:10px;color:#8792a3">暂无暗置诡契</span>'}</div>
-                  <div class="hq-passive-pill" id="player-passive-pill" title="${s.mainFactionInfo.passiveName}：${s.mainFactionInfo.passiveDesc}">
-                    ✦ ${s.mainFactionInfo.passiveName}
-                  </div>
-                </div>
-              </div>
+              <span class="lane-corner-tag">己方后阵</span>
               <div class="slots-row">
                 ${s.playerSupport.map(renderUnitTile).join('')}
                 ${
@@ -2410,8 +2423,8 @@
           <aside class="tactical-sidebar">
             <div class="kredits-box">
               <div class="kredits-header">
-                <span class="kredits-label">灵枢灵力 (回合 ${s.turn})</span>
-                <span class="kredits-val">${s.playerKredits} / ${s.playerMaxKredits}</span>
+                <span class="kredits-label">灵力 · R${s.turn}</span>
+                <span class="kredits-val">${s.playerKredits}/${s.playerMaxKredits}</span>
               </div>
               <div class="kredits-orbs">${orbsHtml}</div>
             </div>
@@ -2420,8 +2433,9 @@
 
             <button class="btn btn-primary end-turn-btn ${!hasAnyAction && s.activeSide === 'player' ? 'suggest-end' : ''}"
                     id="btn-end-turn"
+                    title="结束本回合（电脑端可按 Space 键）"
                     ${s.activeSide !== 'player' || this.enemyTurnRunning || this.animating || s.phase !== 'playing' ? 'disabled' : ''}>
-              ${s.activeSide === 'player' && !this.enemyTurnRunning ? '结束回合 (Space)' : '敌军推演中…'}
+              ${s.activeSide === 'player' && !this.enemyTurnRunning ? '结束回合<span class="desktop-only"> (Space)</span>' : '敌军回合…'}
             </button>
 
             <div class="inspector-box" id="inspector-box">
@@ -3034,15 +3048,19 @@
         supportRow.onclick = () => doDeploy();
       }
 
-      // Advance to Frontline CTA or clicking Frontline row
+      // Advance to Frontline CTA or clicking Frontline row / Frontline banner
       const doAdvance = () => {
         if (this.selUnitUid) this.performAdvance(this.selUnitUid);
       };
       const advBtn = document.getElementById('btn-advance-frontline');
       const flRow = document.getElementById('frontline-row');
+      const flBanner = document.getElementById('frontline-banner');
       if (advBtn) advBtn.onclick = (e) => { e.stopPropagation(); doAdvance(); };
       if (flRow && flRow.classList.contains('can-advance-here')) {
         flRow.onclick = () => doAdvance();
+      }
+      if (flBanner && flBanner.classList.contains('can-advance-here')) {
+        flBanner.onclick = () => doAdvance();
       }
 
       // Enemy HQ click (attack, order target, OR inspect enemy commander!)
